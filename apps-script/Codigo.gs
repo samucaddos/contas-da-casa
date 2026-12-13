@@ -30,7 +30,9 @@ function token_() {
 // Depois de implantar como App da Web, rode esta função e copie o código do registro de execução.
 function gerarCodigo() {
   planilha_().getName(); // confere o acesso à planilha
-  const url = ScriptApp.getService().getUrl();
+  // Rodando pelo editor, getUrl() devolve o link de teste (/dev). Use o link /exec da implantação.
+  const url = PropertiesService.getScriptProperties().getProperty('URL_APP') || ScriptApp.getService().getUrl();
+  if (!/\/exec$/.test(url)) throw new Error('coloque o link /exec da implantação na propriedade URL_APP');
   Logger.log('Link do App da Web: ' + url);
   Logger.log('Código de conexão: ' + Utilities.base64EncodeWebSafe(url + '|' + token_()));
 }

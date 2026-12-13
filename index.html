@@ -561,7 +561,7 @@ function renderDela(){
   // texto
   const lines = [];
   lines.push("Contas de " + MESES[+ym.slice(5)-1] + "/" + ym.slice(0,4));
-  L.forEach(l => lines.push("• " + ddmm(l.data) + " " + (l.descricao||"").trim() + (l.parcela ? " ("+l.parcela+")" : "") + ": " + fmt(share(l).dela)));
+  L.forEach(l => lines.push("• " + ddmm(l.data) + " " + (l.descricao||"").trim() + (l.parcela && !(l.descricao||"").includes("("+l.parcela+")") ? " ("+l.parcela+")" : "") + ": " + fmt(share(l).dela)));
   lines.push("Total do mês: " + fmt(gastos));
   if (saldoAnt) lines.push("Saldo de " + MESES[+prev.slice(5)-1] + ": " + fmt(Math.abs(saldoAnt)) + (saldoAnt>0 ? " a seu favor" : " a meu favor"));
   lines.push("Total com saldo: " + fmt(total));
