@@ -2,7 +2,7 @@
  * Contas da Casa: ponte entre o app do celular e a planilha.
  * Este script fica num projeto do Apps Script SEPARADO (script.google.com > Novo projeto),
  * para não mexer em nenhum código que já exista dentro da planilha.
- * Ele não guarda dados fora da planilha e só responde a quem tiver o código de conexão.
+ * Ele não guarda dados fora da planilha e só responde a quem entrou com usuário e senha (Login.gs).
  * A tela do sistema completo vem do script da planilha (biblioteca ContasdaCasa, só a tela);
  * as funções que gravam estão copiadas no arquivo Sistema.gs.
  */
@@ -22,33 +22,6 @@ function planilha_() {
   return SS_;
 }
 function fuso_() { return planilha_().getSpreadsheetTimeZone(); }
-
-function token_() {
-  const props = PropertiesService.getScriptProperties();
-  let t = props.getProperty('TOKEN');
-  if (!t) {
-    t = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-    props.setProperty('TOKEN', t);
-  }
-  return t;
-}
-
-// Depois de implantar como App da Web, rode esta função e copie o código do registro de execução.
-function gerarCodigo() {
-  planilha_().getName(); // confere o acesso à planilha
-  // Rodando pelo editor, getUrl() devolve o link de teste (/dev). Use o link /exec da implantação.
-  const url = PropertiesService.getScriptProperties().getProperty('URL_APP') || ScriptApp.getService().getUrl();
-  if (!/\/exec$/.test(url)) throw new Error('coloque o link /exec da implantação na propriedade URL_APP');
-  Logger.log('Link do App da Web: ' + url);
-  Logger.log('Código de conexão: ' + Utilities.base64EncodeWebSafe(url + '|' + token_()));
-}
-
-// Corta o acesso do celular conectado e gera um código novo (pegue o novo na página de conexão).
-function trocarCodigo() {
-  PropertiesService.getScriptProperties().deleteProperty('TOKEN');
-  token_();
-  Logger.log('Código trocado. Abra a página de conexão no celular para conectar de novo.');
-}
 
 function doGet() {
   // A página de conexão só existe na versão da implantação "Somente eu" (veja Conectar.gs).
@@ -74,7 +47,13 @@ const SO_COMPUTADOR_ = {
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return resp_({ ok: false, erro: 'pedido inválido' }); }
-  if (!req || req.token !== token_()) return resp_({ ok: false, erro: 'codigo' });
+  if (!req) return resp_({ ok: false, erro: 'pedido inválido' });
+  // Entrada com usuário e senha (Login.gs); todo o resto exige um acesso válido.
+  if (req.acao === 'login') {
+    try { return resp_(entrar_(req)); } catch (err) { return resp_({ ok: false, erro: 'Não consegui conferir agora. Tente de novo.' }); }
+  }
+  if (!sessaoValida_(req.token)) return resp_({ ok: false, erro: 'sessao' });
+  if (req.acao === 'sair') { sair_(req.token); return resp_({ ok: true }); }
   try {
     if (req.fn !== undefined) {
       const fn = String(req.fn);

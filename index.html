@@ -30,6 +30,9 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
 @keyframes g{to{transform:rotate(360deg)}}
 .c{text-align:center}
 .hidden{display:none!important}
+.s{font-size:14px;color:var(--muted);margin:14px 0 0}
+.s a{color:inherit}
+label.l2{margin-top:12px}
 </style>
 </head>
 <body>
@@ -37,14 +40,28 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
 
 <div class="card hidden" id="conectar">
   <h1>Conectar à sua planilha</h1>
-  <p>Abra a página de conexão no celular e toque em Abrir o app conectado. Se o app pedir o código, copie lá e toque em Colar código aqui. Você só faz isso uma vez neste celular.</p>
-  <button type="button" id="bColar">Colar código</button>
+  <p>Abra a página de conexão com a sua conta Google e toque em Abrir o app. Se o app instalado pedir o endereço, copie lá e toque em Colar endereço aqui. Você só faz isso uma vez neste celular.</p>
+  <button type="button" id="bColar">Colar endereço</button>
   <form id="fConectar" novalidate>
-    <label for="codigo">Código de conexão</label>
-    <input id="codigo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole o código aqui">
-    <button type="submit">Conectar</button>
+    <label for="codigo">Endereço da planilha</label>
+    <input id="codigo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole o endereço aqui">
+    <button type="submit">Continuar</button>
   </form>
   <div class="msg" id="msgConectar"></div>
+</div>
+
+<div class="card hidden" id="entrar">
+  <h1>Entrar nas Contas da Casa</h1>
+  <p>Use o usuário e a senha que você criou na página de conexão. Este celular fica conectado por 30 dias.</p>
+  <form id="fEntrar" novalidate>
+    <label for="usuario">Usuário</label>
+    <input id="usuario" autocomplete="username" autocapitalize="off" spellcheck="false">
+    <label for="senha" class="l2">Senha</label>
+    <input id="senha" type="password" autocomplete="current-password">
+    <button type="submit" id="bEntrar">Entrar</button>
+  </form>
+  <div class="msg" id="msgEntrar"></div>
+  <p class="s">Esqueceu a senha? Crie outra na página de conexão.</p>
 </div>
 
 <script>
@@ -61,9 +78,9 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
       var m = c.match(/[#&?]c=([\w=-]+)/); if (m) c = m[1];
       var b = c.replace(/-/g, "+").replace(/_/g, "/"); while (b.length % 4) b += "=";
       var t = atob(b), i = t.lastIndexOf("|");
-      var url = t.slice(0, i), token = t.slice(i + 1);
-      if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) || token.length < 32) return null;
-      return { url: url, token: token };
+      var url = i < 0 ? t : t.slice(0, i);
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) return null;
+      return { url: url };
     } catch (_) { return null; }
   }
   function ler(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
@@ -85,10 +102,13 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
         })
         .then(function (j) {
           if (j.ok) return j;
-          if (j.erro === "codigo") {
-            try { localStorage.removeItem(CFG_KEY); sessionStorage.setItem(AVISO_KEY, "O código de conexão mudou. Abra a página de conexão no celular para conectar de novo."); } catch (_) {}
+          if (j.erro === "sessao" || j.erro === "codigo") {
+            try {
+              localStorage.setItem(CFG_KEY, JSON.stringify({ url: cfg.url }));
+              sessionStorage.setItem(AVISO_KEY, "Sua entrada venceu ou foi encerrada. Entre de novo com seu usuário e senha.");
+            } catch (_) {}
             location.reload();
-            throw new Error("O código de conexão mudou.");
+            throw new Error("Entre de novo.");
           }
           throw new Error(j.erro || "Algo falhou.");
         });
@@ -137,7 +157,7 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
       // Rodapé com o modo rápido e a conexão
       var app = document.querySelector(".app") || document.body;
       var rod = document.createElement("div"); rod.className = "cc-rodape";
-      rod.innerHTML = '<a href="rapido.html">Modo rápido</a><span>·</span><a href="rapido.html#nota">Escanear nota fiscal</a><span>·</span><a href="#" id="ccSair">Desconectar este celular</a>';
+      rod.innerHTML = '<a href="rapido.html">Modo rápido</a><span>·</span><a href="rapido.html#nota">Escanear nota fiscal</a><span>·</span><a href="#" id="ccSair">Sair deste celular</a>';
       // Botão para lançar pela nota fiscal (QR code), em qualquer aba
       var bn = document.createElement("a"); bn.className = "cc-nota-fab"; bn.href = "rapido.html#nota"; bn.textContent = "Nota fiscal";
       bn.setAttribute("aria-label", "Escanear o QR code de uma nota fiscal e lançar");
@@ -145,9 +165,12 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
       app.appendChild(rod);
       document.getElementById("ccSair").addEventListener("click", function (e) {
         e.preventDefault();
-        if (!confirm("Desconectar este celular das Contas da Casa? Para voltar, cole o código de novo.")) return;
-        try { localStorage.removeItem(CFG_KEY); localStorage.removeItem(TELA_KEY); localStorage.removeItem("cc:dados"); localStorage.removeItem("contasCasa.dados"); } catch (_) {}
-        location.replace("./");
+        if (!confirm("Sair das Contas da Casa neste celular? Para voltar, entre com seu usuário e senha.")) return;
+        var fim = function () {
+          try { localStorage.setItem(CFG_KEY, JSON.stringify({ url: cfg.url })); localStorage.removeItem(TELA_KEY); localStorage.removeItem("cc:dados"); localStorage.removeItem("contasCasa.dados"); } catch (_) {}
+          location.replace("./");
+        };
+        post({ acao: "sair" }).then(fim, fim);
       });
 
       // Aviso quando o celular está sem internet
@@ -224,15 +247,21 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
   }
 
   function mostrarConectar(aviso) {
-    el("carregando").classList.add("hidden"); el("conectar").classList.remove("hidden");
+    el("carregando").classList.add("hidden"); el("entrar").classList.add("hidden"); el("conectar").classList.remove("hidden");
     el("msgConectar").className = "msg" + (aviso ? " err" : ""); el("msgConectar").textContent = aviso || "";
   }
+  function mostrarEntrar(aviso) {
+    el("carregando").classList.add("hidden"); el("conectar").classList.add("hidden"); el("entrar").classList.remove("hidden");
+    el("msgEntrar").className = "msg" + (aviso ? " err" : ""); el("msgEntrar").textContent = aviso || "";
+    try { var u = localStorage.getItem("contasCasa.usuario"); if (u && !el("usuario").value) el("usuario").value = u; } catch (_) {}
+  }
+  function temAcesso(cfg) { return !!(cfg && cfg.url && cfg.token && cfg.exp && cfg.exp > Date.now()); }
 
   function buscarTela(cfg) {
     return fetch(cfg.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ token: cfg.token, acao: "tela" }), redirect: "follow" })
       .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); })
       .then(function (j) {
-        if (!j.ok) { var e = new Error(j.erro); e.codigo = j.erro === "codigo"; throw e; }
+        if (!j.ok) { var e = new Error(j.erro); e.sessao = j.erro === "sessao" || j.erro === "codigo"; throw e; }
         return j.html;
       });
   }
@@ -240,25 +269,62 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
   function iniciar() {
     var cfg = null; try { cfg = JSON.parse(ler(CFG_KEY) || "null"); } catch (_) {}
     var aviso = null; try { aviso = sessionStorage.getItem(AVISO_KEY); sessionStorage.removeItem(AVISO_KEY); } catch (_) {}
-    if (!cfg) { mostrarConectar(aviso); return; }
+    if (!cfg || !cfg.url) { mostrarConectar(aviso); return; }
+    if (!temAcesso(cfg)) { mostrarEntrar(aviso || (cfg.token ? "Sua entrada venceu. Entre de novo com seu usuário e senha." : "")); return; }
     var tela = ler(TELA_KEY);
     if (tela) { abrir(tela); return; }
     el("carregandoTxt").textContent = "Preparando o app pela primeira vez…";
     buscarTela(cfg).then(function (html) {
       gravar(TELA_KEY, html); abrir(html);
     }, function (e) {
-      if (e && e.codigo) { gravar(CFG_KEY, null); mostrarConectar("O código de conexão mudou. Abra a página de conexão no celular para conectar de novo."); return; }
+      if (e && e.sessao) { gravar(CFG_KEY, JSON.stringify({ url: cfg.url })); mostrarEntrar("Sua entrada venceu ou foi encerrada. Entre de novo com seu usuário e senha."); return; }
       el("carregandoTxt").textContent = "Não consegui falar com a planilha. Confira a internet e abra o app de novo.";
     });
   }
 
   function conectarCom(texto) {
     var c = decodeCodigo(texto);
-    if (!c) { mostrarConectar("Esse código não parece certo. Confira se copiou ele inteiro."); return; }
+    if (!c) { mostrarConectar("Esse endereço não parece certo. Confira se copiou ele inteiro."); return; }
     gravar(CFG_KEY, JSON.stringify(c)); gravar(TELA_KEY, null); el("codigo").value = "";
-    el("conectar").classList.add("hidden"); el("carregando").classList.remove("hidden");
-    iniciar();
+    mostrarEntrar("");
   }
+
+  function nomeAparelho() {
+    var ua = navigator.userAgent || "";
+    var m = /iPhone|iPad|Android|Windows|Macintosh|Linux/.exec(ua);
+    var nome = m ? ({ Macintosh: "Mac" })[m[0]] || m[0] : "Aparelho";
+    return nome + " · " + new Date().toLocaleDateString("pt-BR");
+  }
+  el("fEntrar").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var cfg = null; try { cfg = JSON.parse(ler(CFG_KEY) || "null"); } catch (_) {}
+    if (!cfg || !cfg.url) { mostrarConectar(""); return; }
+    var u = el("usuario").value.trim(), s = el("senha").value;
+    if (!u || !s) { mostrarEntrar("Preencha usuário e senha."); return; }
+    el("bEntrar").disabled = true; el("msgEntrar").className = "msg"; el("msgEntrar").textContent = "Conferindo…";
+    fetch(cfg.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ acao: "login", usuario: u, senha: s, aparelho: nomeAparelho() }), redirect: "follow" })
+      .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); })
+      .then(function (j) {
+        el("bEntrar").disabled = false;
+        if (j.ok) {
+          el("senha").value = "";
+          gravar("contasCasa.usuario", u);
+          gravar(CFG_KEY, JSON.stringify({ url: cfg.url, token: j.token, exp: j.exp }));
+          var volta = new URLSearchParams(location.search).get("volta");
+          if (volta === "rapido") { location.replace("rapido.html"); return; }
+          if (volta === "rapido-nota") { location.replace("rapido.html#nota"); return; }
+          el("entrar").classList.add("hidden"); el("carregando").classList.remove("hidden");
+          iniciar(); return;
+        }
+        el("senha").value = "";
+        if (j.erro === "senha") mostrarEntrar("Usuário ou senha errados." + (j.restam ? " Depois de mais " + j.restam + " erro" + (j.restam > 1 ? "s" : "") + ", a entrada trava por 10 minutos." : " A entrada travou por 10 minutos."));
+        else if (j.erro === "travado") mostrarEntrar("Muitas senhas erradas. Tente de novo em " + j.min + " minuto" + (j.min > 1 ? "s" : "") + ".");
+        else if (j.erro === "semsenha") mostrarEntrar("Ainda não há senha criada. Crie a sua na página de conexão.");
+        else mostrarEntrar(j.erro || "Algo falhou. Tente de novo.");
+      })
+      .catch(function () { el("bEntrar").disabled = false; mostrarEntrar("Não consegui falar com a planilha. Confira a internet e tente de novo."); });
+  });
   el("fConectar").addEventListener("submit", function (ev) { ev.preventDefault(); conectarCom(el("codigo").value); });
   el("bColar").addEventListener("click", function () {
     if (!navigator.clipboard || !navigator.clipboard.readText) { el("codigo").focus(); mostrarConectar("Toque e segure no campo abaixo e escolha Colar."); return; }
@@ -267,7 +333,12 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
 
   // código vindo no link (#c=...): salva e tira do endereço
   var h = location.hash.match(/^#c=([\w=-]+)$/);
-  if (h) { var c = decodeCodigo(h[1]); if (c) { gravar(CFG_KEY, JSON.stringify(c)); gravar(TELA_KEY, null); } history.replaceState(null, "", location.pathname + location.search); }
+  if (h) {
+    var c = decodeCodigo(h[1]), atual = null;
+    try { atual = JSON.parse(ler(CFG_KEY) || "null"); } catch (_) {}
+    if (c && !(atual && atual.url === c.url)) { gravar(CFG_KEY, JSON.stringify(c)); gravar(TELA_KEY, null); }
+    history.replaceState(null, "", location.pathname + location.search);
+  }
   // a troca de página só pode ser feita depois que esta terminou de carregar
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(iniciar, 0); });
   else setTimeout(iniciar, 0);

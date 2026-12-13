@@ -123,17 +123,6 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
 </header>
 
 <main>
-  <div id="gate" class="card hidden">
-    <h2>Conectar à sua planilha</h2>
-    <p class="sub">Abra a página de conexão no celular e toque em Abrir o app conectado. Se o app pedir o código, copie lá e toque em Colar código aqui. Você só faz isso uma vez neste celular.</p>
-    <button class="primary" type="button" id="gateColar">Colar código</button>
-    <form id="gateForm" novalidate>
-      <label for="gateCode">Código de conexão</label>
-      <input id="gateCode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole o código aqui">
-      <button class="primary" type="submit">Conectar</button>
-    </form>
-    <div id="gateMsg"></div>
-  </div>
 
   <!-- LANÇAR -->
   <section id="tab-lancar" data-tab>
@@ -212,7 +201,7 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
     <div class="kpis"><div class="kpi big"><div class="l">Saldo somado das contas</div><div class="v" id="sTotal"></div><div class="n">Calculado pela planilha: saldo inicial, entradas, ajustes, gastos e transferências</div></div></div>
     <div class="card" id="sList"></div>
     <a class="ghost" href="./" style="display:block;text-align:center;width:100%;margin-bottom:8px;text-decoration:none;line-height:44px">Abrir o sistema completo</a>
-    <button class="ghost" id="btnSair" type="button" style="width:100%">Desconectar este celular</button>
+    <button class="ghost" id="btnSair" type="button" style="width:100%">Sair deste celular</button>
   </section>
 
   <!-- DELA -->
@@ -266,7 +255,7 @@ const CFG_KEY = "contasCasa.cfg", CACHE_KEY = "contasCasa.dados";
 
 const $ = (id) => document.getElementById(id);
 let data = {};
-let cfg = null;           // {url, token}
+let cfg = null;           // {url, token, exp}
 let busy = false, offline = false, lastSync = "";
 
 /* ---------- utilidades ---------- */
@@ -320,21 +309,21 @@ function decodeCodigo(c){
     const m = c.match(/[#&?]c=([\w=-]+)/); if (m) c = m[1];
     let b = c.replace(/-/g,"+").replace(/_/g,"/"); while (b.length % 4) b += "=";
     const t = atob(b); const i = t.lastIndexOf("|");
-    const url = t.slice(0,i), token = t.slice(i+1);
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url) || token.length < 32) return null;
-    return { url, token };
+    const url = i < 0 ? t : t.slice(0,i);
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) return null;
+    return { url };
   } catch(_) { return null; }
 }
 async function api(corpo){
   const r = await fetch(cfg.url, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ token: cfg.token }, corpo)), redirect:"follow" });
   if (!r.ok) throw { code:"http", message:"a planilha respondeu " + r.status };
   const j = await r.json();
-  if (!j.ok) throw { code: j.erro === "codigo" ? "codigo" : "app", message: j.erro };
+  if (!j.ok) throw { code: (j.erro === "sessao" || j.erro === "codigo") ? "sessao" : "app", message: j.erro };
   return j;
 }
 function errText(e){
   if (!e) return "Algo falhou.";
-  if (e.code === "codigo") return "O código de conexão mudou. Abra a página de conexão no celular para conectar de novo.";
+  if (e.code === "sessao") return "Sua entrada venceu ou foi encerrada. Entre de novo com seu usuário e senha.";
   if (e.code === "app"){
     if (e.message === "conciliado") return "Esse registro está conciliado com o extrato do banco. Apague pela planilha para não quebrar a conciliação.";
     if (e.message === "não encontrado") return "Não achei esse registro na planilha. Toque em atualizar e veja de novo.";
@@ -355,7 +344,7 @@ async function carregar(){
     lastSync = new Date().toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
     try { localStorage.setItem(CACHE_KEY, JSON.stringify({ quando: lastSync, dados: j.dados })); } catch(_) {}
   } catch(e){
-    if (e && e.code === "codigo"){ mostrarConectar(errText(e)); return; }
+    if (e && e.code === "sessao"){ precisaEntrar(errText(e)); return; }
     offline = true;
     if (!data.lancamentos){ const c = lerCache(); if (c){ aplicar(c.dados); lastSync = c.quando; } }
     if (!data.lancamentos) setStatus("sem conexão");
@@ -365,17 +354,15 @@ async function carregar(){
 }
 function lerCache(){ try { return JSON.parse(localStorage.getItem(CACHE_KEY)||"null"); } catch(_) { return null; } }
 function setStatus(s){ $("st").textContent = s; }
-function mostrarConectar(aviso){
-  $("gate").classList.remove("hidden");
-  document.querySelectorAll("[data-tab]").forEach(s => s.classList.add("hidden"));
-  $("tabs").classList.add("hidden");
-  msg($("gateMsg"), aviso ? "err" : "", aviso || "");
-}
-function esconderConectar(){
-  $("gate").classList.add("hidden");
-  $("tabs").classList.remove("hidden");
-  const sel = document.querySelector("nav.tabs button[aria-selected=true]");
-  document.querySelectorAll("[data-tab]").forEach(s => s.classList.toggle("hidden", s.id !== "tab-" + (sel ? sel.dataset.go : "lancar")));
+function temAcesso(c){ return !!(c && c.url && c.token && c.exp && c.exp > Date.now()); }
+// Sem acesso válido: a entrada com usuário e senha fica na tela principal, que depois volta para cá.
+function precisaEntrar(aviso){
+  try {
+    const c = lerCfg();
+    if (c && c.url) localStorage.setItem(CFG_KEY, JSON.stringify({ url: c.url }));
+    if (aviso) sessionStorage.setItem("contasCasa.aviso", aviso);
+  } catch(_) {}
+  location.replace("./?volta=" + (location.hash === "#nota" ? "rapido-nota" : "rapido"));
 }
 let tmr = null;
 function schedule(){ clearTimeout(tmr); tmr = setTimeout(render, 60); }
@@ -642,7 +629,7 @@ async function save(ev){
     $("fValor").value = ""; $("fDesc").value = ""; $("fParc").value = "1"; nota = null; mostrarNota();
     busy = false; await carregar(); msg(box,"ok","Salvo na planilha: " + what + (desc ? " · " + desc : "") + (comNota ? " · nota guardada em PDF" : "") + ".");
   } catch(e){
-    if (e && e.code === "codigo") mostrarConectar(errText(e));
+    if (e && e.code === "sessao") precisaEntrar(errText(e));
     else if (e && (e.code === "app" || e.code === "http")) msg(box,"err",errText(e));
     else msg(box,"err","A planilha não confirmou. Pode ter salvo: confira em Últimos registros antes de tentar de novo.");
   } finally { busy = false; $("btnSave").disabled = false; }
@@ -681,7 +668,7 @@ function pararCamera(){
 }
 function fecharScan(){ pararCamera(); $("scan").classList.add("hidden"); }
 async function abrirScan(){
-  if (!cfg){ mostrarConectar(""); return; }
+  if (!cfg){ precisaEntrar(""); return; }
   $("scan").classList.remove("hidden");
   $("scanTxt").textContent = "Aponte a câmera para o QR code no pé da nota.";
   try {
@@ -811,29 +798,21 @@ $("btnCopy").addEventListener("click", async () => {
 $("fData").value = todayISO();
 render();
 
-function conectarCom(texto){
-  const c = decodeCodigo(texto);
-  if (!c){ msg($("gateMsg"),"err","Esse código não parece certo. Confira se copiou ele inteiro."); return; }
-  cfg = c; try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch(_) {}
-  $("gateCode").value = ""; esconderConectar(); carregar();
-}
-$("gateForm").addEventListener("submit", (ev) => { ev.preventDefault(); conectarCom($("gateCode").value); });
-$("gateColar").addEventListener("click", async () => {
-  try { conectarCom(await navigator.clipboard.readText()); }
-  catch(_) { $("gateCode").focus(); msg($("gateMsg"),"info","Toque e segure no campo abaixo e escolha Colar."); }
-});
 $("btnSair").addEventListener("click", () => {
-  if (!$("btnSair").classList.contains("armed")){ $("btnSair").classList.add("armed"); $("btnSair").textContent = "Toque de novo para desconectar"; return; }
-  try { localStorage.removeItem(CFG_KEY); localStorage.removeItem(CACHE_KEY); } catch(_) {}
-  location.reload();
+  if (!$("btnSair").classList.contains("armed")){ $("btnSair").classList.add("armed"); $("btnSair").textContent = "Toque de novo para sair"; return; }
+  const fim = () => {
+    try { localStorage.setItem(CFG_KEY, JSON.stringify({ url: cfg.url })); localStorage.removeItem(CACHE_KEY); localStorage.removeItem("contasCasa.tela"); } catch(_) {}
+    location.replace("./");
+  };
+  api({ acao:"sair" }).then(fim, fim);
 });
 
 $("fData").value = todayISO();
 // código vindo no link (#c=...): salva e tira do endereço
 const h = location.hash.match(/^#c=([\w=-]+)$/);
-if (h){ const c = decodeCodigo(h[1]); if (c){ try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch(_) {} } history.replaceState(null, "", location.pathname); }
+if (h){ const c = decodeCodigo(h[1]), atual = lerCfg(); if (c && !(atual && atual.url === c.url)){ try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch(_) {} } history.replaceState(null, "", location.pathname); }
 cfg = lerCfg();
-if (!cfg) { mostrarConectar(""); setStatus("não conectado"); }
+if (!temAcesso(cfg)) { cfg = null; precisaEntrar(""); }
 else {
   const c = lerCache(); if (c){ aplicar(c.dados); lastSync = c.quando; offline = true; }
   render(); carregar();
