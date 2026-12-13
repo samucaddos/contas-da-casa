@@ -58,11 +58,10 @@ function doGet() {
 function funcoes_() {
   return { carregar, fazer, salvar, excluir, receber, gerarFixas, pagar, atualizar,
                    conciliarOfx, previaDesfazer, desfazerConciliacao, salvarParcelado, excluirParcelas,
-                   lerExtrato, lerBoleto, lerNota };
+                   lerExtrato, lerBoleto, lerNota, gerarArquivo };
 }
 // Estas continuam no computador por enquanto.
 const SO_COMPUTADOR_ = {
-  gerarArquivo: 'Gerar PDF ou Excel ainda é feito só no computador.',
   gerarEsposa: 'O relatório dela por e-mail é gerado no computador. Aqui no celular use "Texto para ela".',
   configEsposa: 'Ajustado no computador.', salvarEsposa: 'O agendamento do relatório dela é ajustado no computador.',
   configLembrete: 'Ajustado no computador.', salvarLembrete: 'Os lembretes por e-mail são ajustados no computador.',

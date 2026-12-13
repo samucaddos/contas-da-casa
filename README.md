@@ -35,6 +35,8 @@ Abra o endereço do app no celular, cole o código de conexão e depois:
 
 Ler extrato em PDF, foto ou Excel e ler boleto usam o Google Drive: o script converte o arquivo num documento temporário, lê e manda para a lixeira. Os boletos ficam guardados na pasta "Contas da Casa – Boletos e faturas" do Drive. Para isso, rode `autorizarDrive` uma vez no editor do script e aceite o acesso ao Drive e ao Docs.
 
-Ficam só no computador: gerar PDF ou Excel, enviar relatório por e-mail e lembretes.
+- **Relatórios em PDF e Excel:** na aba Relatório, escolha o relatório e toque em Gerar PDF ou Gerar Excel. O arquivo fica na pasta "Contas da Casa – Relatórios" do Drive, e o app mostra o link para abrir.
+
+Ficam só no computador: enviar relatório por e-mail e lembretes.
 
 Depois de lançar pelo celular, use **Atualizar dados** no sistema do computador para ver os lançamentos novos.
