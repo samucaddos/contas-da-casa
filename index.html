@@ -116,7 +116,7 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
 <main>
   <div id="gate" class="card hidden">
     <h2>Conectar à sua planilha</h2>
-    <p class="sub">Na planilha Contas da Casa, abra o menu <b>App Contas &gt; Conectar celular</b>, copie o código e cole aqui. Você só faz isso uma vez neste celular.</p>
+    <p class="sub">Cole aqui o código de conexão das Contas da Casa. Você só faz isso uma vez neste celular.</p>
     <form id="gateForm" novalidate>
       <label for="gateCode">Código de conexão</label>
       <input id="gateCode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole o código aqui">
@@ -313,7 +313,7 @@ async function api(corpo){
 }
 function errText(e){
   if (!e) return "Algo falhou.";
-  if (e.code === "codigo") return "O código de conexão não vale mais. Gere um novo na planilha (menu App Contas > Conectar celular).";
+  if (e.code === "codigo") return "O código de conexão não vale mais. Gere um novo (função gerarCodigo no script) e cole aqui.";
   if (e.code === "app"){
     if (e.message === "conciliado") return "Esse registro está conciliado com o extrato do banco. Apague pela planilha para não quebrar a conciliação.";
     if (e.message === "não encontrado") return "Não achei esse registro na planilha. Toque em atualizar e veja de novo.";
@@ -656,7 +656,7 @@ render();
 $("gateForm").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const c = decodeCodigo($("gateCode").value);
-  if (!c){ msg($("gateMsg"),"err","Esse código não parece certo. Copie de novo pela planilha, no menu App Contas > Conectar celular."); return; }
+  if (!c){ msg($("gateMsg"),"err","Esse código não parece certo. Confira se copiou ele inteiro."); return; }
   cfg = c; try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch(_) {}
   $("gateCode").value = ""; esconderConectar(); carregar();
 });

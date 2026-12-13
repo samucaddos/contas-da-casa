@@ -1,19 +1,20 @@
 /**
- * Contas da Casa: ponte entre o app do celular e esta planilha.
- * Cole este código em Extensões > Apps Script da planilha Contas da Casa.
- * Ele não guarda nenhum dado fora da planilha. O app só funciona com o
- * código de conexão que o menu "App Contas" mostra para você.
+ * Contas da Casa: ponte entre o app do celular e a planilha.
+ * Este script fica num projeto do Apps Script SEPARADO (script.google.com > Novo projeto),
+ * para não mexer em nenhum código que já exista dentro da planilha.
+ * Ele não guarda dados fora da planilha e só responde a quem tiver o código de conexão.
  */
+
+// O ID da planilha fica em Configurações do projeto > Propriedades do script,
+// com o nome PLANILHA_ID (o trecho do endereço da planilha entre /d/ e /edit).
 
 const ABAS_LEITURA = ['lancamentos', 'entradas', 'contas', 'ajustes', 'transferencias',
                       'repasses', 'categorias', 'conciliacao'];
 
-function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu('App Contas')
-    .addItem('Conectar celular', 'conectarCelular')
-    .addItem('Trocar código de conexão', 'trocarCodigo')
-    .addToUi();
+function planilha_() {
+  const id = PropertiesService.getScriptProperties().getProperty('PLANILHA_ID');
+  if (!id) throw new Error('falta PLANILHA_ID nas propriedades do script');
+  return SpreadsheetApp.openById(id);
 }
 
 function token_() {
@@ -26,32 +27,18 @@ function token_() {
   return t;
 }
 
-function trocarCodigo() {
-  PropertiesService.getScriptProperties().deleteProperty('TOKEN');
-  token_();
-  SpreadsheetApp.getUi().alert('Código trocado. O celular conectado antes perde o acesso. Use "Conectar celular" de novo.');
+// Depois de implantar como App da Web, rode esta função e copie o código do registro de execução.
+function gerarCodigo() {
+  planilha_().getName(); // confere o acesso à planilha
+  const url = ScriptApp.getService().getUrl();
+  Logger.log('Link do App da Web: ' + url);
+  Logger.log('Código de conexão: ' + Utilities.base64EncodeWebSafe(url + '|' + token_()));
 }
 
-function conectarCelular() {
-  const ui = SpreadsheetApp.getUi();
-  const r = ui.prompt('Conectar celular',
-    'Cole o link do App da Web (o que aparece depois de Implantar e termina em /exec):',
-    ui.ButtonSet.OK_CANCEL);
-  if (r.getSelectedButton() !== ui.Button.OK) return;
-  const url = r.getResponseText().trim();
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
-    ui.alert('Esse link não parece o do App da Web. Ele começa com https://script.google.com/macros/s/ e termina em /exec.');
-    return;
-  }
-  const codigo = Utilities.base64EncodeWebSafe(url + '|' + token_());
-  const html = HtmlService.createHtmlOutput(
-    '<div style="font:15px system-ui,sans-serif">' +
-    '<p>Copie o código abaixo e cole no app <b>Contas da Casa</b> no celular, na tela "Conectar".</p>' +
-    '<textarea id="c" readonly style="width:100%;height:110px;font:13px monospace">' + codigo + '</textarea>' +
-    '<p><button onclick="var c=document.getElementById(\'c\');c.select();document.execCommand(\'copy\');this.textContent=\'Copiado\'">Copiar código</button></p>' +
-    '<p style="color:#666">Guarde este código só para você: quem tiver ele consegue ver e lançar nas suas contas.</p></div>'
-  ).setWidth(460).setHeight(300);
-  ui.showModalDialog(html, 'Código de conexão');
+// Corta o acesso do celular conectado e gera um código novo.
+function trocarCodigo() {
+  PropertiesService.getScriptProperties().deleteProperty('TOKEN');
+  gerarCodigo();
 }
 
 function doGet() {
@@ -81,7 +68,7 @@ function resp_(o) {
 }
 
 function ler_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = planilha_();
   const out = {};
   ABAS_LEITURA.forEach(function (n) {
     const sh = ss.getSheetByName(n);
@@ -101,7 +88,7 @@ function addMeses_(iso, k) {
 function texto_(s, max) { return String(s == null ? '' : s).slice(0, max || 200); }
 
 function adicionar_(req) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = planilha_();
   const valor = Math.round(Number(req.valor) * 100) / 100;
   if (!(valor > 0) || valor > 10000000) throw new Error('valor inválido');
   if (!dataOk_(req.data)) throw new Error('data inválida');
@@ -139,7 +126,7 @@ function apagar_(req) {
   if (aba !== 'lancamentos' && aba !== 'entradas') throw new Error('aba não permitida');
   const id = String(req.id || '');
   if (!id) throw new Error('sem id');
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = planilha_();
   const conc = ss.getSheetByName('conciliacao');
   if (conc && conc.getLastRow() > 1) {
     const v = conc.getDataRange().getDisplayValues();
