@@ -9,7 +9,7 @@
 // com o nome PLANILHA_ID (o trecho do endereço da planilha entre /d/ e /edit).
 
 const ABAS_LEITURA = ['lancamentos', 'entradas', 'contas', 'ajustes', 'transferencias',
-                      'repasses', 'categorias', 'conciliacao'];
+                      'repasses', 'categorias', 'conciliacao', 'pagar', 'orcamento'];
 
 let SS_ = null;
 function planilha_() {
