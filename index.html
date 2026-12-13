@@ -37,7 +37,8 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
 
 <div class="card hidden" id="conectar">
   <h1>Conectar à sua planilha</h1>
-  <p>Cole aqui o código de conexão das Contas da Casa. Você só faz isso uma vez neste celular.</p>
+  <p>Abra a página de conexão no celular e toque em Abrir o app conectado. Se o app pedir o código, copie lá e toque em Colar código aqui. Você só faz isso uma vez neste celular.</p>
+  <button type="button" id="bColar">Colar código</button>
   <form id="fConectar" novalidate>
     <label for="codigo">Código de conexão</label>
     <input id="codigo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole o código aqui">
@@ -57,6 +58,7 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
   function decodeCodigo(c) {
     try {
       c = String(c || "").trim().replace(/\s+/g, "");
+      var m = c.match(/[#&?]c=([\w=-]+)/); if (m) c = m[1];
       var b = c.replace(/-/g, "+").replace(/_/g, "/"); while (b.length % 4) b += "=";
       var t = atob(b), i = t.lastIndexOf("|");
       var url = t.slice(0, i), token = t.slice(i + 1);
@@ -84,7 +86,7 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
         .then(function (j) {
           if (j.ok) return j;
           if (j.erro === "codigo") {
-            try { localStorage.removeItem(CFG_KEY); sessionStorage.setItem(AVISO_KEY, "O código de conexão mudou. Cole o código novo."); } catch (_) {}
+            try { localStorage.removeItem(CFG_KEY); sessionStorage.setItem(AVISO_KEY, "O código de conexão mudou. Abra a página de conexão no celular para conectar de novo."); } catch (_) {}
             location.reload();
             throw new Error("O código de conexão mudou.");
           }
@@ -245,18 +247,22 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
     buscarTela(cfg).then(function (html) {
       gravar(TELA_KEY, html); abrir(html);
     }, function (e) {
-      if (e && e.codigo) { gravar(CFG_KEY, null); mostrarConectar("Esse código de conexão não vale mais. Cole o código novo."); return; }
+      if (e && e.codigo) { gravar(CFG_KEY, null); mostrarConectar("O código de conexão mudou. Abra a página de conexão no celular para conectar de novo."); return; }
       el("carregandoTxt").textContent = "Não consegui falar com a planilha. Confira a internet e abra o app de novo.";
     });
   }
 
-  el("fConectar").addEventListener("submit", function (ev) {
-    ev.preventDefault();
-    var c = decodeCodigo(el("codigo").value);
+  function conectarCom(texto) {
+    var c = decodeCodigo(texto);
     if (!c) { mostrarConectar("Esse código não parece certo. Confira se copiou ele inteiro."); return; }
-    gravar(CFG_KEY, JSON.stringify(c)); gravar(TELA_KEY, null);
+    gravar(CFG_KEY, JSON.stringify(c)); gravar(TELA_KEY, null); el("codigo").value = "";
     el("conectar").classList.add("hidden"); el("carregando").classList.remove("hidden");
     iniciar();
+  }
+  el("fConectar").addEventListener("submit", function (ev) { ev.preventDefault(); conectarCom(el("codigo").value); });
+  el("bColar").addEventListener("click", function () {
+    if (!navigator.clipboard || !navigator.clipboard.readText) { el("codigo").focus(); mostrarConectar("Toque e segure no campo abaixo e escolha Colar."); return; }
+    navigator.clipboard.readText().then(conectarCom, function () { el("codigo").focus(); mostrarConectar("Toque e segure no campo abaixo e escolha Colar."); });
   });
 
   // código vindo no link (#c=...): salva e tira do endereço

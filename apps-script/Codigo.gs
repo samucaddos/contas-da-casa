@@ -43,13 +43,16 @@ function gerarCodigo() {
   Logger.log('Código de conexão: ' + Utilities.base64EncodeWebSafe(url + '|' + token_()));
 }
 
-// Corta o acesso do celular conectado e gera um código novo.
+// Corta o acesso do celular conectado e gera um código novo (pegue o novo na página de conexão).
 function trocarCodigo() {
   PropertiesService.getScriptProperties().deleteProperty('TOKEN');
-  gerarCodigo();
+  token_();
+  Logger.log('Código trocado. Abra a página de conexão no celular para conectar de novo.');
 }
 
 function doGet() {
+  // A página de conexão só existe na versão da implantação "Somente eu" (veja Conectar.gs).
+  if (PAGINA_CONECTAR_) return paginaConectar_();
   return ContentService.createTextOutput('Contas da Casa: ponte ativa.');
 }
 

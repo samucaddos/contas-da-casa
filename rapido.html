@@ -125,7 +125,8 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
 <main>
   <div id="gate" class="card hidden">
     <h2>Conectar à sua planilha</h2>
-    <p class="sub">Cole aqui o código de conexão das Contas da Casa. Você só faz isso uma vez neste celular.</p>
+    <p class="sub">Abra a página de conexão no celular e toque em Abrir o app conectado. Se o app pedir o código, copie lá e toque em Colar código aqui. Você só faz isso uma vez neste celular.</p>
+    <button class="primary" type="button" id="gateColar">Colar código</button>
     <form id="gateForm" novalidate>
       <label for="gateCode">Código de conexão</label>
       <input id="gateCode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole o código aqui">
@@ -316,6 +317,7 @@ function lerCfg(){ try { return JSON.parse(localStorage.getItem(CFG_KEY)||"null"
 function decodeCodigo(c){
   try{
     c = String(c||"").trim().replace(/\s+/g,"");
+    const m = c.match(/[#&?]c=([\w=-]+)/); if (m) c = m[1];
     let b = c.replace(/-/g,"+").replace(/_/g,"/"); while (b.length % 4) b += "=";
     const t = atob(b); const i = t.lastIndexOf("|");
     const url = t.slice(0,i), token = t.slice(i+1);
@@ -332,7 +334,7 @@ async function api(corpo){
 }
 function errText(e){
   if (!e) return "Algo falhou.";
-  if (e.code === "codigo") return "O código de conexão não vale mais. Gere um novo (função gerarCodigo no script) e cole aqui.";
+  if (e.code === "codigo") return "O código de conexão mudou. Abra a página de conexão no celular para conectar de novo.";
   if (e.code === "app"){
     if (e.message === "conciliado") return "Esse registro está conciliado com o extrato do banco. Apague pela planilha para não quebrar a conciliação.";
     if (e.message === "não encontrado") return "Não achei esse registro na planilha. Toque em atualizar e veja de novo.";
@@ -809,12 +811,16 @@ $("btnCopy").addEventListener("click", async () => {
 $("fData").value = todayISO();
 render();
 
-$("gateForm").addEventListener("submit", (ev) => {
-  ev.preventDefault();
-  const c = decodeCodigo($("gateCode").value);
+function conectarCom(texto){
+  const c = decodeCodigo(texto);
   if (!c){ msg($("gateMsg"),"err","Esse código não parece certo. Confira se copiou ele inteiro."); return; }
   cfg = c; try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch(_) {}
   $("gateCode").value = ""; esconderConectar(); carregar();
+}
+$("gateForm").addEventListener("submit", (ev) => { ev.preventDefault(); conectarCom($("gateCode").value); });
+$("gateColar").addEventListener("click", async () => {
+  try { conectarCom(await navigator.clipboard.readText()); }
+  catch(_) { $("gateCode").focus(); msg($("gateMsg"),"info","Toque e segure no campo abaixo e escolha Colar."); }
 });
 $("btnSair").addEventListener("click", () => {
   if (!$("btnSair").classList.contains("armed")){ $("btnSair").classList.add("armed"); $("btnSair").textContent = "Toque de novo para desconectar"; return; }

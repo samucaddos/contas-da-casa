@@ -12,16 +12,17 @@ O script fica num projeto separado para não mexer em nenhum código que já exi
 2. Em **Configurações do projeto > Propriedades do script**, adicione a propriedade `PLANILHA_ID` com o ID da planilha (o trecho do endereço dela entre `/d/` e `/edit`).
 3. Clique em **Implantar > Nova implantação**, tipo **App da Web**, *Executar como* **Eu**, *Quem pode acessar* **Qualquer pessoa**. Implante e autorize.
 4. Copie o link do App da Web que termina em `/exec` e adicione a propriedade `URL_APP` com ele (rodando pelo editor, o Google devolveria o link de teste `/dev`, que não serve).
-5. No editor, escolha a função **gerarCodigo**, clique em **Executar** e copie o código de conexão que aparece no registro de execução.
+5. Crie a página de conexão, que só abre com a conta do dono: em `Conectar.gs`, mude `PAGINA_CONECTAR_` para `true`, salve e faça **Implantar > Nova implantação**, tipo **App da Web**, *Executar como* **Eu**, *Quem pode acessar* **Somente eu**. Depois volte `PAGINA_CONECTAR_` para `false` e salve, para que a próxima versão da implantação pública não mostre a página.
+6. Guarde o link `/exec` dessa segunda implantação. É por ele que o celular se conecta.
 
-Para cortar o acesso de um celular, execute **trocarCodigo** e conecte de novo com o código novo.
+Para cortar o acesso de um celular, execute **trocarCodigo** no editor e conecte de novo pela página de conexão. (A função **gerarCodigo** ainda mostra o código no registro de execução, se precisar.)
 
 ## Como instalar no celular
 
-Abra o endereço do app no celular, cole o código de conexão e depois:
+No celular, abra o link da página de conexão (entrando com a conta Google do dono) e toque em **Abrir o app conectado**. Depois:
 
 - **Android (Chrome):** menu ⋮ > **Instalar app** (ou **Adicionar à tela inicial**).
-- **iPhone (Safari):** **Compartilhar** > **Adicionar à Tela de Início**. No iPhone, cole o código de novo na primeira vez que abrir pelo ícone.
+- **iPhone (Safari):** **Compartilhar** > **Adicionar à Tela de Início**. Se o app aberto pelo ícone pedir o código, toque em **Copiar código** na página de conexão e em **Colar código** no app.
 
 
 ## O que tem no app
