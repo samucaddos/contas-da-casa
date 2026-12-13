@@ -135,7 +135,11 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
       // Rodapé com o modo rápido e a conexão
       var app = document.querySelector(".app") || document.body;
       var rod = document.createElement("div"); rod.className = "cc-rodape";
-      rod.innerHTML = '<a href="rapido.html">Modo rápido</a><span>·</span><a href="#" id="ccSair">Desconectar este celular</a>';
+      rod.innerHTML = '<a href="rapido.html">Modo rápido</a><span>·</span><a href="rapido.html#nota">Escanear nota fiscal</a><span>·</span><a href="#" id="ccSair">Desconectar este celular</a>';
+      // Botão para lançar pela nota fiscal (QR code), em qualquer aba
+      var bn = document.createElement("a"); bn.className = "cc-nota-fab"; bn.href = "rapido.html#nota"; bn.textContent = "Nota fiscal";
+      bn.setAttribute("aria-label", "Escanear o QR code de uma nota fiscal e lançar");
+      document.body.appendChild(bn);
       app.appendChild(rod);
       document.getElementById("ccSair").addEventListener("click", function (e) {
         e.preventDefault();
@@ -198,6 +202,8 @@ button{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:12px;ba
     '.cc-rodape{display:flex;gap:8px;justify-content:center;font-size:13px;opacity:.7;padding:18px 8px calc(96px + env(safe-area-inset-bottom))}' +
     '.cc-offline{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9999;background:#5B3B00;color:#fff;font-size:13px;padding:6px 12px;border-radius:999px;display:none;max-width:92vw;text-align:center}' +
     '.cc-offline.on{display:block}' +
+    '.cc-nota-fab{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(84px + env(safe-area-inset-bottom));z-index:9998;background:#0B6E78;color:#fff;font:700 14px system-ui,sans-serif;padding:12px 16px;border-radius:999px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}' +
+    '@media (min-width:761px){.cc-nota-fab{bottom:calc(20px + env(safe-area-inset-bottom))}}' +
     '@media (max-width:760px){.navbar{padding-bottom:env(safe-area-inset-bottom)}}' +
     '</style>';
   var HEAD = '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">' +

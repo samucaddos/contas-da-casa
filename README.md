@@ -31,6 +31,7 @@ Abra o endereço do app no celular, cole o código de conexão e depois:
 - **Atalhos no ícone:** segure o ícone para Lançar gasto, Contas a pagar, Conciliar extrato ou Texto para ela.
 - **Compartilhar extrato (Android):** no app do banco, compartilhe o arquivo OFX ou CSV com Contas da Casa e ele abre direto na conciliação.
 - **Modo rápido:** `rapido.html`, com lançamento em poucos toques e o texto das contas dela pronto para copiar.
+- **Nota fiscal pelo QR code:** o botão Nota fiscal (ou `rapido.html#nota`) abre a câmera. O app lê o QR code da NFC-e, consulta a nota na Secretaria da Fazenda e preenche loja, valor, data e categoria. Ao salvar, a nota vira um PDF na pasta "Contas da Casa – Notas fiscais" do Drive, e o link fica no lançamento. Também dá para tirar uma foto do QR code, e o lançamento sem nota continua igual.
 
 Ler extrato em PDF, foto ou Excel e ler boleto usam o Google Drive: o script converte o arquivo num documento temporário, lê e manda para a lixeira. Os boletos ficam guardados na pasta "Contas da Casa – Boletos e faturas" do Drive. Para isso, rode `autorizarDrive` uma vez no editor do script e aceite o acesso ao Drive e ao Docs.
 

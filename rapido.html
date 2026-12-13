@@ -104,6 +104,15 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
 .hidden{display:none!important}
 .empty{color:var(--muted);text-align:center;padding:16px 0}
 .gate{text-align:center;padding:24px 8px}
+.scanbtn{width:100%;min-height:48px;margin:0 0 14px;border:1px dashed var(--accent);background:transparent;color:var(--accent);border-radius:12px;font-weight:700;font-size:16px}
+.notabox{margin:0 0 14px;padding:10px 12px;border-radius:12px;background:var(--chip);font-size:14px}
+.notabox b{display:block}.notabox a,.notabox button{color:var(--accent);background:none;border:0;padding:0;font:inherit;text-decoration:underline;margin-right:14px}
+.scan{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px calc(16px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));color:#fff}
+.scan video{width:100%;max-width:480px;max-height:60vh;border-radius:16px;background:#111;object-fit:cover}
+.scan p{margin:0;text-align:center;font-size:15px}
+.scan button{min-height:46px;border-radius:12px;border:0;padding:0 18px;font-weight:700;font-size:15px;width:100%;max-width:480px}
+.scan .alt{background:#fff;color:#111}.scan .sai{background:#333;color:#fff}
+.notalink{color:var(--accent);font-size:13px;margin-left:6px}
 </style>
 </head>
 <body>
@@ -133,6 +142,8 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
       <button data-v="repasse" aria-pressed="false">Repasse</button>
     </div>
     <form class="card" id="form" novalidate>
+      <button class="scanbtn" id="btnScan" type="button">Escanear QR code da nota fiscal</button>
+      <div class="notabox hidden" id="notaBox"></div>
       <label for="fValor">Valor (R$)</label>
       <input id="fValor" class="valor" inputmode="decimal" placeholder="0,00" autocomplete="off">
       <div class="row2">
@@ -230,6 +241,13 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
   </section>
 </main>
 
+<div class="scan hidden" id="scan" role="dialog" aria-label="Ler QR code da nota">
+  <video id="scanVideo" playsinline muted></video>
+  <p id="scanTxt">Aponte a câmera para o QR code no pé da nota.</p>
+  <button class="alt" id="scanFoto" type="button">Tirar foto do QR code</button>
+  <input id="scanArq" type="file" accept="image/*" capture="environment" class="hidden">
+  <button class="sai" id="scanSair" type="button">Fechar</button>
+</div>
 <nav class="tabs" id="tabs" role="tablist">
   <button role="tab" data-go="lancar" aria-selected="true"><span class="ic">＋</span>Lançar</button>
   <button role="tab" data-go="mes" aria-selected="false"><span class="ic">▤</span>Mês</button>
@@ -395,6 +413,7 @@ function renderForm(){
   $("wTipo").classList.toggle("hidden", !g);
   $("wCat").classList.toggle("hidden", !g);
   $("wParc").classList.toggle("hidden", !g);
+  $("btnScan").classList.toggle("hidden", !g);
   $("lDesc").textContent = kind === "repasse" ? "Observação" : "Descrição";
   $("fDesc").placeholder = kind === "repasse" ? "Ex.: repasse de dezembro" : kind === "entrada" ? "Ex.: salário" : "Ex.: Mercado Pão Dourado";
   $("btnSave").textContent = kind === "gasto" ? "Salvar gasto" : kind === "entrada" ? "Salvar entrada" : "Salvar repasse";
@@ -424,6 +443,8 @@ function moveItem(m, withDelete){
   if (m.parcela) bits.push(m.parcela);
   const cn = contaNome(m.conta); if (cn) bits.push(cn);
   b.appendChild(document.createTextNode(bits.join(" · ")));
+  const arqN = m.obj && String(m.obj.arquivo||"");
+  if (/^https:\/\/drive\.google\.com\//.test(arqN)){ const a = el("a","notalink","ver nota"); a.href = arqN; a.target = "_blank"; a.rel = "noopener"; b.appendChild(a); }
   t.appendChild(b); li.appendChild(t);
   const v = el("div","v", (m.kind==="gasto"?"":"+ ") + fmt(m.valor));
   if (m.kind !== "gasto") v.classList.add("pos");
@@ -609,19 +630,153 @@ async function save(ev){
   const n = Math.max(1, Math.min(48, parseInt($("fParc").value,10)||1));
   const pedido = { acao:"adicionar", tipo: kind, valor, data: dt, descricao: desc, contaId: $("fConta").value,
                    quem: tipo, categoria: $("fCat").value.trim() || "Outros", parcelas: kind === "gasto" ? n : 1 };
+  if (nota && kind === "gasto"){ pedido.nota = nota.chave; pedido.notaUrl = nota.url; }
   busy = true; $("btnSave").disabled = true; msg(box,"info","Salvando…");
   try{
     await api(pedido);
     const what = kind === "gasto" ? (n>1 ? n+" parcelas de "+fmt(valor) : "Gasto de "+fmt(valor)+" ("+tipo+")") : kind === "entrada" ? "Entrada de "+fmt(valor) : "Repasse de "+fmt(valor);
-    msg(box,"ok","Salvo na planilha: " + what + (desc ? " · " + desc : "") + ".");
-    $("fValor").value = ""; $("fDesc").value = ""; $("fParc").value = "1";
-    busy = false; await carregar(); msg(box,"ok","Salvo na planilha: " + what + (desc ? " · " + desc : "") + ".");
+    const comNota = !!pedido.nota;
+    msg(box,"ok","Salvo na planilha: " + what + (desc ? " · " + desc : "") + (comNota ? " · nota guardada em PDF" : "") + ".");
+    $("fValor").value = ""; $("fDesc").value = ""; $("fParc").value = "1"; nota = null; mostrarNota();
+    busy = false; await carregar(); msg(box,"ok","Salvo na planilha: " + what + (desc ? " · " + desc : "") + (comNota ? " · nota guardada em PDF" : "") + ".");
   } catch(e){
     if (e && e.code === "codigo") mostrarConectar(errText(e));
     else if (e && (e.code === "app" || e.code === "http")) msg(box,"err",errText(e));
     else msg(box,"err","A planilha não confirmou. Pode ter salvo: confira em Últimos registros antes de tentar de novo.");
   } finally { busy = false; $("btnSave").disabled = false; }
 }
+
+
+/* ---------- nota fiscal pelo QR code ---------- */
+let nota = null; // { chave, url, ... } lida da SEFAZ
+let scanStream = null, scanTimer = 0, scanDet = null, scanCanvas = null;
+function carregarJsQR(){
+  if (window.jsQR) return Promise.resolve(window.jsQR);
+  return new Promise((ok, falha) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+    sc.onload = () => window.jsQR ? ok(window.jsQR) : falha(new Error("jsQR"));
+    sc.onerror = () => falha(new Error("jsQR"));
+    document.head.appendChild(sc);
+  });
+}
+async function decodificar(fonte, w, h){
+  if (scanDet){ try { const r = await scanDet.detect(fonte); if (r && r[0]) return r[0].rawValue; } catch(_) {} }
+  const q = await carregarJsQR();
+  scanCanvas = scanCanvas || document.createElement("canvas");
+  const esc = Math.min(1, 1000 / Math.max(w, h));
+  scanCanvas.width = Math.round(w * esc); scanCanvas.height = Math.round(h * esc);
+  const ctx = scanCanvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(fonte, 0, 0, scanCanvas.width, scanCanvas.height);
+  const img = ctx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+  const r = q(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+  return r ? r.data : "";
+}
+function pararCamera(){
+  clearTimeout(scanTimer); scanTimer = 0;
+  if (scanStream){ scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  $("scanVideo").srcObject = null;
+}
+function fecharScan(){ pararCamera(); $("scan").classList.add("hidden"); }
+async function abrirScan(){
+  if (!cfg){ mostrarConectar(""); return; }
+  $("scan").classList.remove("hidden");
+  $("scanTxt").textContent = "Aponte a câmera para o QR code no pé da nota.";
+  try {
+    if ("BarcodeDetector" in window){
+      const f = await BarcodeDetector.getSupportedFormats().catch(() => []);
+      if (f.includes("qr_code")) scanDet = new BarcodeDetector({ formats: ["qr_code"] });
+    }
+    if (!scanDet) carregarJsQR().catch(() => {});
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("sem câmera");
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    const v = $("scanVideo"); v.srcObject = scanStream; await v.play();
+    const passo = async () => {
+      if (!scanStream) return;
+      if (v.readyState >= 2 && v.videoWidth){
+        let t = ""; try { t = await decodificar(v, v.videoWidth, v.videoHeight); } catch(_) {}
+        if (t){ fecharScan(); usarQr(t); return; }
+      }
+      scanTimer = setTimeout(passo, 250);
+    };
+    passo();
+  } catch(_) {
+    $("scanTxt").textContent = "Não consegui abrir a câmera aqui. Toque em Tirar foto do QR code.";
+  }
+}
+async function lerFotoQr(arq){
+  if (!arq) return;
+  $("scanTxt").textContent = "Procurando o QR code na foto…";
+  try {
+    const bmp = await createImageBitmap(arq);
+    const t = await decodificar(bmp, bmp.width, bmp.height);
+    if (t){ fecharScan(); usarQr(t); return; }
+    $("scanTxt").textContent = "Não achei o QR code na foto. Tire outra mais de perto, com o QR code inteiro e nítido.";
+  } catch(_) { $("scanTxt").textContent = "Não consegui ler essa foto. Tente de novo."; }
+}
+function nomeLoja(s){
+  s = String(s||"").replace(/\b(LTDA|EIRELI|ME|EPP|S\/?A|S\.A\.?|MEI)\b\.?/gi, "").replace(/[-–,.]+\s*$/,"").replace(/\s{2,}/g," ").trim();
+  return s.toLowerCase().replace(/(^|\s)(\S)/g, (m,a,b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, w => w.toLowerCase());
+}
+function catSugerida(emit){
+  const e = String(emit||"").toUpperCase(), cs = categorias();
+  const tenta = (re, c) => re.test(e) && cs.includes(c) ? c : "";
+  return tenta(/SUPERMERC|MERCAD|ATACAD|PANIFIC|PADARIA|HORTI|ACOUGUE|AÇOUGUE|ATACAREJO|PAO |PÃO /, "Mercado") ||
+         tenta(/FARMA|DROGA/, "Saúde") || tenta(/POSTO|COMBUST|AUTO POSTO/, "Transporte") || "";
+}
+function mostrarNota(){
+  const box = $("notaBox");
+  if (!nota){ box.classList.add("hidden"); box.replaceChildren(); return; }
+  box.classList.remove("hidden"); box.replaceChildren();
+  box.appendChild(el("b", null, "Nota fiscal: " + (nota.emitente ? nomeLoja(nota.emitente) : "CNPJ " + nota.cnpj)));
+  const partes = [];
+  if (nota.itens && nota.itens.length) partes.push(nota.itens.length + (nota.itens.length === 1 ? " item" : " itens"));
+  if (nota.valor) partes.push(fmt(nota.valor));
+  partes.push("a nota vai em PDF junto com o lançamento");
+  box.appendChild(el("div", null, partes.join(" · ")));
+  if (nota.jaGuardada) box.appendChild(el("div", null, "Essa nota já foi guardada antes. Confira se ela já não foi lançada."));
+  if (nota.aviso) box.appendChild(el("div", null, nota.aviso + " Confira valor e data antes de salvar."));
+  const acoes = el("div"); acoes.style.marginTop = "6px";
+  if (nota.itens && nota.itens.length){
+    const ver = el("button", null, "Ver itens"); ver.type = "button";
+    ver.addEventListener("click", () => {
+      const ul = box.querySelector("ul");
+      if (ul){ ul.remove(); return; }
+      const l = el("ul"); l.style.margin = "6px 0 0"; l.style.paddingLeft = "18px";
+      nota.itens.forEach(i => l.appendChild(el("li", null, i.nome + (i.qtd ? " · " + i.qtd + " " + (i.un||"") : "") + (i.valor != null ? " · " + fmt(i.valor) : ""))));
+      box.appendChild(l);
+    });
+    acoes.appendChild(ver);
+  }
+  const tira = el("button", null, "Lançar sem a nota"); tira.type = "button";
+  tira.addEventListener("click", () => { nota = null; mostrarNota(); });
+  acoes.appendChild(tira);
+  box.appendChild(acoes);
+}
+async function usarQr(texto){
+  const box = $("saveMsg");
+  if (!/^https?:\/\//i.test(texto)){ msg(box,"err","Esse QR code não é de nota fiscal."); return; }
+  if (kind !== "gasto"){ const b = document.querySelector('#kind button[data-v="gasto"]'); if (b) b.click(); }
+  msg(box,"info","Lendo a nota na Secretaria da Fazenda…");
+  try {
+    const j = await api({ fn:"lerNota", args:["", texto] });
+    nota = j.r;
+    if (nota.valor) $("fValor").value = String(nota.valor.toFixed(2)).replace(".", ",");
+    if (nota.data) $("fData").value = nota.data;
+    if (nota.emitente) $("fDesc").value = nomeLoja(nota.emitente);
+    if (!$("fCat").value){ const c = catSugerida(nota.emitente); if (c) $("fCat").value = c; }
+    mostrarNota();
+    msg(box, nota.completa ? "ok" : "info", nota.completa ? "Nota lida. Confira e toque em Salvar gasto." : "Li só parte da nota. Preencha o que faltar e salve; a nota vai junto.");
+    if (!nota.valor) $("fValor").focus();
+  } catch(e){
+    nota = null; mostrarNota();
+    msg(box,"err", e && e.code === "app" ? "Não consegui ler a nota: " + e.message : errText(e));
+  }
+}
+$("btnScan").addEventListener("click", abrirScan);
+$("scanSair").addEventListener("click", fecharScan);
+$("scanFoto").addEventListener("click", () => { pararCamera(); $("scanArq").click(); });
+$("scanArq").addEventListener("change", (ev) => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; lerFotoQr(f); });
 
 /* ---------- eventos ---------- */
 function segment(id, cb){
@@ -677,6 +832,7 @@ else {
   const c = lerCache(); if (c){ aplicar(c.dados); lastSync = c.quando; offline = true; }
   render(); carregar();
 }
+if (location.hash === "#nota" && cfg) { history.replaceState(null, "", location.pathname); setTimeout(abrirScan, 300); }
 if (location.hash === "#dela") { const b = document.querySelector('nav.tabs button[data-go="dela"]'); if (b) b.click(); }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && cfg && !busy) carregar(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

@@ -58,7 +58,7 @@ function doGet() {
 function funcoes_() {
   return { carregar, fazer, salvar, excluir, receber, gerarFixas, pagar, atualizar,
                    conciliarOfx, previaDesfazer, desfazerConciliacao, salvarParcelado, excluirParcelas,
-                   lerExtrato, lerBoleto };
+                   lerExtrato, lerBoleto, lerNota };
 }
 // Estas continuam no computador por enquanto.
 const SO_COMPUTADOR_ = {
@@ -135,11 +135,13 @@ function adicionar_(req) {
     const cat = corta_(req.categoria, 80) || 'Outros';
     const n = Math.max(1, Math.min(48, parseInt(req.parcelas, 10) || 1));
     const grupo = n > 1 ? Utilities.getUuid() : '';
+    // nota fiscal lida pelo QR code: o PDF fica no Drive e o link vai no lançamento (só na 1ª parcela)
+    const arq = req.nota ? guardarNota_(req.nota, { descricao: desc, valor: valor, data: req.data, url: corta_(req.notaUrl, 1000) }) : '';
     aba = 'lancamentos';
     for (let i = 0; i < n; i++) {
       const d = addMeses_(req.data, i);
       linhas.push([txt_(Utilities.getUuid()), txt_(d), txt_(d.slice(0, 7)), txt_(desc), valor, quem, '', '',
-                   txt_(agora), txt_(cat), txt_(conta), '', txt_(grupo), n > 1 ? txt_((i + 1) + '/' + n) : '']);
+                   txt_(agora), txt_(cat), txt_(conta), i === 0 ? arq : '', txt_(grupo), n > 1 ? txt_((i + 1) + '/' + n) : '']);
     }
   } else if (req.tipo === 'entrada') {
     if (!desc) throw new Error('descrição vazia');
