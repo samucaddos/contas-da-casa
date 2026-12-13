@@ -1,6 +1,6 @@
 # Contas da Casa
 
-App de celular para a planilha Contas da Casa. Abre no celular o mesmo sistema completo usado no computador: painel, lançamentos, contas a pagar e a receber, fixas, parcelas, contas e saldos, importação de extrato (OFX e CSV) com conciliação e desfazer, entradas, repasses, categorias e relatórios na tela. Há também um modo rápido (`rapido.html`) para lançar em poucos toques e montar o texto das contas dela.
+App de celular para a planilha Contas da Casa. Abre no celular o mesmo sistema completo usado no computador: painel, lançamentos, contas a pagar e a receber, fixas, parcelas, contas e saldos, importação de extrato (OFX, CSV, Excel, PDF ou foto) com conciliação, leitura de boleto e desfazer, entradas, repasses, categorias e relatórios na tela. Há também um modo rápido (`rapido.html`) para lançar em poucos toques e montar o texto das contas dela.
 
 Este repositório tem só o código. Nenhum dado fica aqui: o app lê e grava na planilha do dono por meio do script em `apps-script/Codigo.gs`, que roda num projeto do Apps Script separado, na conta do dono, e só responde a quem tiver o código de conexão.
 
@@ -32,6 +32,8 @@ Abra o endereço do app no celular, cole o código de conexão e depois:
 - **Compartilhar extrato (Android):** no app do banco, compartilhe o arquivo OFX ou CSV com Contas da Casa e ele abre direto na conciliação.
 - **Modo rápido:** `rapido.html`, com lançamento em poucos toques e o texto das contas dela pronto para copiar.
 
-Ficam só no computador, porque precisam de acesso ao Google Drive ou ao e-mail: ler extrato em PDF, foto ou Excel, ler boleto, gerar PDF ou Excel, enviar relatório por e-mail e lembretes.
+Ler extrato em PDF, foto ou Excel e ler boleto usam o Google Drive: o script converte o arquivo num documento temporário, lê e manda para a lixeira. Os boletos ficam guardados na pasta "Contas da Casa – Boletos e faturas" do Drive. Para isso, rode `autorizarDrive` uma vez no editor do script e aceite o acesso ao Drive e ao Docs.
+
+Ficam só no computador: gerar PDF ou Excel, enviar relatório por e-mail e lembretes.
 
 Depois de lançar pelo celular, use **Atualizar dados** no sistema do computador para ver os lançamentos novos.

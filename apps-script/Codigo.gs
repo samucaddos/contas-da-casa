@@ -57,12 +57,11 @@ function doGet() {
 // Montado na hora do pedido, porque elas ficam no arquivo Sistema.gs.
 function funcoes_() {
   return { carregar, fazer, salvar, excluir, receber, gerarFixas, pagar, atualizar,
-                   conciliarOfx, previaDesfazer, desfazerConciliacao, salvarParcelado, excluirParcelas };
+                   conciliarOfx, previaDesfazer, desfazerConciliacao, salvarParcelado, excluirParcelas,
+                   lerExtrato, lerBoleto };
 }
-// Estas precisam do Google Drive ou de e-mail e continuam no computador por enquanto.
+// Estas continuam no computador por enquanto.
 const SO_COMPUTADOR_ = {
-  lerExtrato: 'No celular, o extrato entra em OFX ou CSV. PDF, foto e Excel ainda são lidos só no computador.',
-  lerBoleto: 'A leitura do boleto ainda é feita só no computador. Aqui você pode preencher à mão.',
   gerarArquivo: 'Gerar PDF ou Excel ainda é feito só no computador.',
   gerarEsposa: 'O relatório dela por e-mail é gerado no computador. Aqui no celular use "Texto para ela".',
   configEsposa: 'Ajustado no computador.', salvarEsposa: 'O agendamento do relatório dela é ajustado no computador.',
