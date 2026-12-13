@@ -1,15 +1,32 @@
 // Guarda só os arquivos do app para abrir rápido e sem internet. Os dados vêm sempre da planilha.
-const CACHE = "contas-casa-v1";
-const ARQUIVOS = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
+const CACHE = "contas-casa-v2";
+const ARQUIVOS = ["./", "./index.html", "./rapido.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== "contas-casa-compartilhado").map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
-  if (e.request.method !== "GET" || u.origin !== self.location.origin) return; // planilha: sempre pela rede
+  if (u.origin !== self.location.origin) return; // planilha: sempre pela rede
+  // extrato compartilhado pelo app do banco (Android): guarda o arquivo e abre a aba Contas
+  if (e.request.method === "POST" && u.pathname.endsWith("/compartilhar")) {
+    e.respondWith((async () => {
+      try {
+        const fd = await e.request.formData();
+        const f = fd.getAll("arquivo").find((x) => x && typeof x === "object");
+        if (f) {
+          const c = await caches.open("contas-casa-compartilhado");
+          await c.put("./compartilhado", new Response(f, { headers: { "Content-Type": f.type || "application/octet-stream", "X-Nome": encodeURIComponent(f.name || "extrato.ofx") } }));
+        }
+      } catch (_) {}
+      return Response.redirect("./?compartilhado=1", 303);
+    })());
+    return;
+  }
+  if (e.request.method !== "GET") return;
   // rede primeiro (pega atualizações do app), cache se estiver sem internet
   e.respondWith(fetch(e.request).then((r) => {
-    const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); return r;
-  }).catch(() => caches.match(e.request).then((r) => r || caches.match("./index.html"))));
+    if (r.ok) { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); }
+    return r;
+  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match("./index.html"))));
 });

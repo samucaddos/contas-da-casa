@@ -1,6 +1,6 @@
 # Contas da Casa
 
-App de celular para a planilha Contas da Casa: lançar gastos (meu ou dela), entradas e repasses, ver os gastos do mês, o saldo de cada conta e o relatório das contas dela.
+App de celular para a planilha Contas da Casa. Abre no celular o mesmo sistema completo usado no computador: painel, lançamentos, contas a pagar e a receber, fixas, parcelas, contas e saldos, importação de extrato (OFX e CSV) com conciliação e desfazer, entradas, repasses, categorias e relatórios na tela. Há também um modo rápido (`rapido.html`) para lançar em poucos toques e montar o texto das contas dela.
 
 Este repositório tem só o código. Nenhum dado fica aqui: o app lê e grava na planilha do dono por meio do script em `apps-script/Codigo.gs`, que roda num projeto do Apps Script separado, na conta do dono, e só responde a quem tiver o código de conexão.
 
@@ -8,7 +8,7 @@ Este repositório tem só o código. Nenhum dado fica aqui: o app lê e grava na
 
 O script fica num projeto separado para não mexer em nenhum código que já exista dentro da planilha.
 
-1. Em script.google.com, crie um **Novo projeto**, cole o conteúdo de `apps-script/Codigo.gs` no arquivo `Código.gs` e salve.
+1. Em script.google.com, crie um **Novo projeto**, cole o conteúdo de `apps-script/Codigo.gs` no arquivo `Código.gs`, crie o arquivo `Sistema.gs` com o conteúdo de `apps-script/Sistema.gs` e salve. Adicione como biblioteca o projeto do sistema que já existe na planilha, com o identificador `ContasdaCasa`: o app usa só a tela dele, sem mudar nada nele.
 2. Em **Configurações do projeto > Propriedades do script**, adicione a propriedade `PLANILHA_ID` com o ID da planilha (o trecho do endereço dela entre `/d/` e `/edit`).
 3. Clique em **Implantar > Nova implantação**, tipo **App da Web**, *Executar como* **Eu**, *Quem pode acessar* **Qualquer pessoa**. Implante e autorize.
 4. Copie o link do App da Web que termina em `/exec` e adicione a propriedade `URL_APP` com ele (rodando pelo editor, o Google devolveria o link de teste `/dev`, que não serve).
@@ -23,3 +23,15 @@ Abra o endereço do app no celular, cole o código de conexão e depois:
 - **Android (Chrome):** menu ⋮ > **Instalar app** (ou **Adicionar à tela inicial**).
 - **iPhone (Safari):** **Compartilhar** > **Adicionar à Tela de Início**. No iPhone, cole o código de novo na primeira vez que abrir pelo ícone.
 
+
+## O que tem no app
+
+- **Sistema completo:** as mesmas abas do computador, com os dados guardados no celular para abrir sem internet.
+- **Extrato:** na aba Contas, escolha a conta e o arquivo OFX ou CSV do banco; o app sugere os pares e grava a conciliação.
+- **Atalhos no ícone:** segure o ícone para Lançar gasto, Contas a pagar, Conciliar extrato ou Texto para ela.
+- **Compartilhar extrato (Android):** no app do banco, compartilhe o arquivo OFX ou CSV com Contas da Casa e ele abre direto na conciliação.
+- **Modo rápido:** `rapido.html`, com lançamento em poucos toques e o texto das contas dela pronto para copiar.
+
+Ficam só no computador, porque precisam de acesso ao Google Drive ou ao e-mail: ler extrato em PDF, foto ou Excel, ler boleto, gerar PDF ou Excel, enviar relatório por e-mail e lembretes.
+
+Depois de lançar pelo celular, use **Atualizar dados** no sistema do computador para ver os lançamentos novos.

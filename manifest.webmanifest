@@ -1,16 +1,31 @@
 {
   "name": "Contas da Casa",
   "short_name": "Contas",
-  "description": "Lançar gastos e ver saldos e relatórios da planilha Contas da Casa.",
+  "description": "O sistema completo das Contas da Casa no celular: lançar, pagar, receber, conciliar extrato e relatórios.",
   "lang": "pt-BR",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#1f4e79",
-  "theme_color": "#1f4e79",
+  "background_color": "#F2F5F7",
+  "theme_color": "#0C2F38",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
-  ]
+  ],
+  "shortcuts": [
+    { "name": "Lançar gasto", "short_name": "Lançar", "url": "./?aba=lanc", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Contas a pagar", "short_name": "A pagar", "url": "./?aba=pag", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Conciliar extrato", "short_name": "Extrato", "url": "./?extrato=1", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Texto para ela", "short_name": "Dela", "url": "./rapido.html#dela", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "share_target": {
+    "action": "./compartilhar",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [{ "name": "arquivo", "accept": [".ofx", ".csv", ".txt", "application/x-ofx", "application/ofx", "text/csv", "text/plain", "application/octet-stream"] }]
+    }
+  }
 }

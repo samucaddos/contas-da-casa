@@ -3,6 +3,8 @@
  * Este script fica num projeto do Apps Script SEPARADO (script.google.com > Novo projeto),
  * para não mexer em nenhum código que já exista dentro da planilha.
  * Ele não guarda dados fora da planilha e só responde a quem tiver o código de conexão.
+ * A tela do sistema completo vem do script da planilha (biblioteca ContasdaCasa, só a tela);
+ * as funções que gravam estão copiadas no arquivo Sistema.gs.
  */
 
 // O ID da planilha fica em Configurações do projeto > Propriedades do script,
@@ -11,11 +13,15 @@
 const ABAS_LEITURA = ['lancamentos', 'entradas', 'contas', 'ajustes', 'transferencias',
                       'repasses', 'categorias', 'conciliacao'];
 
+let SS_ = null;
 function planilha_() {
+  if (SS_) return SS_;
   const id = PropertiesService.getScriptProperties().getProperty('PLANILHA_ID');
   if (!id) throw new Error('falta PLANILHA_ID nas propriedades do script');
-  return SpreadsheetApp.openById(id);
+  SS_ = SpreadsheetApp.openById(id);
+  return SS_;
 }
+function fuso_() { return planilha_().getSpreadsheetTimeZone(); }
 
 function token_() {
   const props = PropertiesService.getScriptProperties();
@@ -47,12 +53,38 @@ function doGet() {
   return ContentService.createTextOutput('Contas da Casa: ponte ativa.');
 }
 
+// Funções do sistema completo que o celular pode chamar (as mesmas da tela do computador).
+// Montado na hora do pedido, porque elas ficam no arquivo Sistema.gs.
+function funcoes_() {
+  return { carregar, fazer, salvar, excluir, receber, gerarFixas, pagar, atualizar,
+                   conciliarOfx, previaDesfazer, desfazerConciliacao, salvarParcelado, excluirParcelas };
+}
+// Estas precisam do Google Drive ou de e-mail e continuam no computador por enquanto.
+const SO_COMPUTADOR_ = {
+  lerExtrato: 'No celular, o extrato entra em OFX ou CSV. PDF, foto e Excel ainda são lidos só no computador.',
+  lerBoleto: 'A leitura do boleto ainda é feita só no computador. Aqui você pode preencher à mão.',
+  gerarArquivo: 'Gerar PDF ou Excel ainda é feito só no computador.',
+  gerarEsposa: 'O relatório dela por e-mail é gerado no computador. Aqui no celular use "Texto para ela".',
+  configEsposa: 'Ajustado no computador.', salvarEsposa: 'O agendamento do relatório dela é ajustado no computador.',
+  configLembrete: 'Ajustado no computador.', salvarLembrete: 'Os lembretes por e-mail são ajustados no computador.',
+  testarLembrete: 'Os lembretes por e-mail são ajustados no computador.',
+};
+
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return resp_({ ok: false, erro: 'pedido inválido' }); }
   if (!req || req.token !== token_()) return resp_({ ok: false, erro: 'codigo' });
   try {
-    if (req.acao === 'ler') return resp_({ ok: true, dados: ler_() });
+    if (req.fn !== undefined) {
+      const fn = String(req.fn);
+      if (Object.prototype.hasOwnProperty.call(SO_COMPUTADOR_, fn)) return resp_({ ok: false, erro: SO_COMPUTADOR_[fn] });
+      const FUNCOES_ = funcoes_();
+      if (!Object.prototype.hasOwnProperty.call(FUNCOES_, fn)) return resp_({ ok: false, erro: 'Operação inválida.' });
+      const r = FUNCOES_[fn].apply(null, Array.isArray(req.args) ? req.args : []);
+      return resp_({ ok: true, r: r === undefined ? null : r });
+    }
+    if (req.acao === 'tela') return resp_({ ok: true, html: ContasdaCasa.doGet().getContent() });
+    if (req.acao === 'ler') return resp_({ ok: true, dados: lerExibicao_() });
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
@@ -69,7 +101,7 @@ function resp_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
-function ler_() {
+function lerExibicao_() {
   const ss = planilha_();
   const out = {};
   ABAS_LEITURA.forEach(function (n) {
@@ -87,7 +119,7 @@ function addMeses_(iso, k) {
   const ultimo = new Date(ny, nm + 1, 0).getDate();
   return ny + '-' + ('0' + (nm + 1)).slice(-2) + '-' + ('0' + Math.min(p[2], ultimo)).slice(-2);
 }
-function texto_(s, max) { return String(s == null ? '' : s).slice(0, max || 200); }
+function corta_(s, max) { return String(s == null ? '' : s).slice(0, max || 200); }
 
 function adicionar_(req) {
   const ss = planilha_();
@@ -95,13 +127,13 @@ function adicionar_(req) {
   if (!(valor > 0) || valor > 10000000) throw new Error('valor inválido');
   if (!dataOk_(req.data)) throw new Error('data inválida');
   const agora = new Date().toISOString();
-  const desc = texto_(req.descricao, 200);
-  const conta = texto_(req.contaId, 60);
+  const desc = corta_(req.descricao, 200);
+  const conta = corta_(req.contaId, 60);
   let aba, linhas = [];
   if (req.tipo === 'gasto') {
     if (!desc) throw new Error('descrição vazia');
     const quem = req.quem === 'dela' ? 'dela' : 'meu';
-    const cat = texto_(req.categoria, 80) || 'Outros';
+    const cat = corta_(req.categoria, 80) || 'Outros';
     const n = Math.max(1, Math.min(48, parseInt(req.parcelas, 10) || 1));
     const grupo = n > 1 ? Utilities.getUuid() : '';
     aba = 'lancamentos';
