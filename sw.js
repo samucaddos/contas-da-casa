@@ -1,6 +1,6 @@
 // Guarda só os arquivos do app para abrir rápido e sem internet. Os dados vêm sempre da planilha.
-const CACHE = "contas-casa-v5";
-const ARQUIVOS = ["./", "./index.html", "./rapido.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
+const CACHE = "contas-casa-v7";
+const ARQUIVOS = ["./", "./index.html", "./rapido.html", "./manifest.webmanifest", "./vendor/jsQR.js", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== "contas-casa-compartilhado").map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -24,9 +24,21 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (e.request.method !== "GET") return;
-  // rede primeiro (pega atualizações do app), cache se estiver sem internet
-  e.respondWith(fetch(e.request).then((r) => {
+  // Rede primeiro (pega atualizações do app). Telas pedem versão nova ao servidor.
+  // Com internet fraca, depois de 4 segundos abre o que está guardado no celular.
+  const pagina = e.request.mode === "navigate" || /(\/|\.html)$/.test(u.pathname);
+  const guardado = () => caches.match(e.request, { ignoreSearch: true });
+  const rede = (pagina ? fetch(u.href, { cache: "no-cache", credentials: "same-origin" }) : fetch(e.request)).then((r) => {
     if (r.ok) { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); }
     return r;
-  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match("./index.html"))));
+  });
+  e.respondWith(new Promise((responder) => {
+    let feito = false;
+    const fim = (r) => { if (!feito) { feito = true; responder(r); } };
+    const t = setTimeout(() => { guardado().then((r) => { if (r) fim(r); }); }, 4000);
+    rede.then((r) => { clearTimeout(t); fim(r); }, () => {
+      clearTimeout(t);
+      guardado().then((r) => fim(r || caches.match("./index.html")));
+    });
+  }));
 });

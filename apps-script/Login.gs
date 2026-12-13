@@ -77,7 +77,10 @@ function cortarSessao_(id) {
 }
 
 // ---- Chamadas da página de conexão (só existe na implantação "Somente eu") ----
-function exigirPagina_() { if (!PAGINA_CONECTAR_) throw new Error('Indisponível aqui.'); }
+function exigirPagina_() {
+  // só abre na implantação "Conectar celular (só eu)", cujo acesso o Google já limita ao dono
+  if (!PAGINA_CONECTAR_) throw new Error('Indisponível aqui.');
+}
 
 function situacaoLogin() {
   exigirPagina_();

@@ -1,11 +1,9 @@
-/**
- * Contas da Casa: ponte entre o app do celular e a planilha.
- * Este script fica num projeto do Apps Script SEPARADO (script.google.com > Novo projeto),
- * para não mexer em nenhum código que já exista dentro da planilha.
- * Ele não guarda dados fora da planilha e só responde a quem entrou com usuário e senha (Login.gs).
- * A tela do sistema completo vem do script da planilha (biblioteca ContasdaCasa, só a tela);
- * as funções que gravam estão copiadas no arquivo Sistema.gs.
- */
+// Contas da Casa: ponte entre o app do celular e a planilha.
+// Este script fica num projeto do Apps Script SEPARADO (script.google.com > Novo projeto),
+// para não mexer em nenhum código que já exista dentro da planilha.
+// Ele não guarda dados fora da planilha e só responde a quem entrou com usuário e senha (Login.gs).
+// A tela do sistema completo vem do script da planilha (biblioteca ContasdaCasa, só a tela);
+// as funções que gravam estão copiadas no arquivo Sistema.gs.
 
 // O ID da planilha fica em Configurações do projeto > Propriedades do script,
 // com o nome PLANILHA_ID (o trecho do endereço da planilha entre /d/ e /edit).
@@ -68,7 +66,7 @@ function doPost(e) {
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
-      if (req.acao === 'adicionar') return resp_({ ok: true, criados: adicionar_(req) });
+      if (req.acao === 'adicionar') { const r = adicionar_(req); return resp_({ ok: true, criados: r.criados, jaSalvo: r.jaSalvo }); }
       if (req.acao === 'apagar') return resp_({ ok: true, apagado: apagar_(req) });
     } finally { lock.releaseLock(); }
     return resp_({ ok: false, erro: 'ação desconhecida' });
@@ -101,8 +99,17 @@ function addMeses_(iso, k) {
 }
 function corta_(s, max) { return String(s == null ? '' : s).slice(0, max || 200); }
 
+// o celular manda o mesmo idCliente se repetir o envio: assim não grava duas vezes
+function idsDaAba_(sh) {
+  if (!sh || sh.getLastRow() < 2) return new Set();
+  return new Set(sh.getRange(2, 1, sh.getLastRow() - 1, 1).getDisplayValues().map(function (r) { return r[0]; }));
+}
+
+// chamado dentro do lock do doPost
 function adicionar_(req) {
   const ss = planilha_();
+  const idc = /^[\w-]{8,64}$/.test(String(req.idCliente || '')) ? String(req.idCliente) : '';
+  const novoId = function (i) { return idc ? (i ? idc + '-' + (i + 1) : idc) : Utilities.getUuid(); };
   const valor = Math.round(Number(req.valor) * 100) / 100;
   if (!(valor > 0) || valor > 10000000) throw new Error('valor inválido');
   if (!dataOk_(req.data)) throw new Error('data inválida');
@@ -121,20 +128,21 @@ function adicionar_(req) {
     aba = 'lancamentos';
     for (let i = 0; i < n; i++) {
       const d = addMeses_(req.data, i);
-      linhas.push([txt_(Utilities.getUuid()), txt_(d), txt_(d.slice(0, 7)), txt_(desc), valor, quem, '', '',
+      linhas.push([txt_(novoId(i)), txt_(d), txt_(d.slice(0, 7)), txt_(desc), valor, quem, '', '',
                    txt_(agora), txt_(cat), txt_(conta), i === 0 ? arq : '', txt_(grupo), n > 1 ? txt_((i + 1) + '/' + n) : '']);
     }
   } else if (req.tipo === 'entrada') {
     if (!desc) throw new Error('descrição vazia');
     aba = 'entradas';
-    linhas.push([txt_(Utilities.getUuid()), txt_(req.data), txt_(req.data.slice(0, 7)), txt_(desc), valor, txt_(conta), txt_(agora)]);
+    linhas.push([txt_(novoId(0)), txt_(req.data), txt_(req.data.slice(0, 7)), txt_(desc), valor, txt_(conta), txt_(agora)]);
   } else if (req.tipo === 'repasse') {
     aba = 'repasses';
-    linhas.push([txt_(Utilities.getUuid()), txt_(req.data), txt_(req.data.slice(0, 7)), valor, txt_(desc), txt_(agora), txt_(conta)]);
+    linhas.push([txt_(novoId(0)), txt_(req.data), txt_(req.data.slice(0, 7)), valor, txt_(desc), txt_(agora), txt_(conta)]);
   } else throw new Error('tipo inválido');
   const sh = ss.getSheetByName(aba);
+  if (idc && idsDaAba_(sh).has(idc)) return { criados: 0, jaSalvo: true };
   sh.getRange(sh.getLastRow() + 1, 1, linhas.length, linhas[0].length).setValues(linhas);
-  return linhas.length;
+  return { criados: linhas.length, jaSalvo: false };
 }
 
 function apagar_(req) {
@@ -157,8 +165,9 @@ function apagar_(req) {
   if (achados.length !== 1) throw new Error('não encontrado');
   const linha = achados[0];
   const dados = sh.getRange(linha, 1, 1, sh.getLastColumn()).getDisplayValues()[0];
-  const lixo = ss.getSheetByName('lixeira');
-  if (lixo) lixo.appendRow([txt_(new Date().toISOString()), txt_(aba), txt_(JSON.stringify(dados))]);
+  let lixo = ss.getSheetByName('lixeira');
+  if (!lixo) { lixo = ss.insertSheet('lixeira'); lixo.appendRow(['apagadoEm', 'aba', 'dados']); }
+  lixo.appendRow([txt_(new Date().toISOString()), txt_(aba), txt_(JSON.stringify(dados))]);
   sh.deleteRow(linha);
   return 1;
 }

@@ -3,7 +3,7 @@ function pasta_() {
   return pastaNome_('PASTA_ID', 'Contas da Casa – Relatórios');
 }
 // texto que começa com = + - @ viraria fórmula
-const seguro_ = v => { const s = String(v === undefined || v === null ? '' : v).slice(0, 200); return /^[=+\-@]/.test(s) ? "'" + s : s; };
+const seguro_ = v => { const s = String(v === undefined || v === null ? '' : v).slice(0, 200); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
 function moeda_(v) {
   const n = Math.round(Number(v) * 100), a = Math.abs(n);
   return (n < 0 ? '-' : '') + String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + String(a % 100).padStart(2, '0');

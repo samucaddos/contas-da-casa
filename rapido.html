@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Contas da Casa · modo rápido</title>
-<meta name="theme-color" content="#1f4e79">
+<meta name="theme-color" content="#0C2F38">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -36,7 +36,7 @@ header{position:sticky;top:0;z-index:5;background:var(--accent);color:var(--acce
 header h1{font-size:18px;margin:0;flex:1}
 header .st{font-size:12px;opacity:.85}
 button{font:inherit;cursor:pointer}
-.iconbtn{background:transparent;border:1px solid currentColor;color:inherit;border-radius:10px;min-height:40px;min-width:44px;padding:0 10px}
+.iconbtn{background:transparent;border:1px solid currentColor;color:inherit;border-radius:10px;min-height:44px;min-width:44px;padding:0 10px}
 main{padding:12px calc(12px + env(safe-area-inset-right)) calc(90px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));max-width:640px;margin:0 auto}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);
   display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom)}
@@ -46,6 +46,10 @@ nav.tabs button[aria-selected="true"]{color:var(--accent);font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 .card h2{font-size:16px;margin:0 0 8px}
 .sub{color:var(--muted);font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;min-height:40px;padding:6px 14px;font-size:14px}
+.chips button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.dica{font-size:12px;color:var(--muted);margin:-2px 0 8px}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--chip);border-radius:12px;padding:4px;gap:4px;margin-bottom:12px}
 .seg button{border:0;background:transparent;border-radius:9px;min-height:44px;color:var(--ink)}
 .seg button[aria-pressed="true"]{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
@@ -106,13 +110,15 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
 .gate{text-align:center;padding:24px 8px}
 .scanbtn{width:100%;min-height:48px;margin:0 0 14px;border:1px dashed var(--accent);background:transparent;color:var(--accent);border-radius:12px;font-weight:700;font-size:16px}
 .notabox{margin:0 0 14px;padding:10px 12px;border-radius:12px;background:var(--chip);font-size:14px}
-.notabox b{display:block}.notabox a,.notabox button{color:var(--accent);background:none;border:0;padding:0;font:inherit;text-decoration:underline;margin-right:14px}
+.notabox b{display:block}.notabox a,.notabox button{color:var(--accent);background:none;border:0;padding:0 4px;min-height:44px;font:inherit;text-decoration:underline;margin-right:10px}
 .scan{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px calc(16px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));color:#fff}
 .scan video{width:100%;max-width:480px;max-height:60vh;border-radius:16px;background:#111;object-fit:cover}
 .scan p{margin:0;text-align:center;font-size:15px}
 .scan button{min-height:46px;border-radius:12px;border:0;padding:0 18px;font-weight:700;font-size:15px;width:100%;max-width:480px}
 .scan .alt{background:#fff;color:#111}.scan .sai{background:#333;color:#fff}
-.notalink{color:var(--accent);font-size:13px;margin-left:6px}
+.notalink{color:var(--accent);font-size:13px;margin-left:6px;display:inline-block;padding:10px 4px}
+#recent li{cursor:pointer}
+#recent li:active{opacity:.6}
 </style>
 </head>
 <body>
@@ -137,7 +143,7 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
       <label for="fValor">Valor (R$)</label>
       <input id="fValor" class="valor" inputmode="decimal" placeholder="0,00" autocomplete="off">
       <div class="row2">
-        <div><label for="fData">Data</label><input id="fData" type="date"></div>
+        <div><label for="fData">Data</label><input id="fData" type="date"><div class="chips" id="dataChips"><button type="button" data-d="0">Hoje</button><button type="button" data-d="1">Ontem</button></div></div>
         <div id="wParc"><label for="fParc">Parcelas</label><input id="fParc" type="number" min="1" max="48" value="1" inputmode="numeric"></div>
       </div>
       <label for="fDesc" id="lDesc">Descrição</label>
@@ -153,6 +159,7 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
         <label for="fCat">Categoria</label>
         <input id="fCat" list="catList" placeholder="Escolha ou digite" autocomplete="off">
         <datalist id="catList"></datalist>
+        <div class="chips" id="catChips" role="group" aria-label="Categorias mais usadas"></div>
       </div>
       <div id="wConta">
         <label for="fConta">Conta</label>
@@ -160,10 +167,11 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
       </div>
       <p class="sub hidden" id="parcHint"></p>
       <button class="primary" id="btnSave" type="submit">Salvar gasto</button>
-      <div id="saveMsg"></div>
+      <div id="saveMsg" role="status" aria-live="polite"></div>
     </form>
     <div class="card">
       <h2>Últimos registros</h2>
+      <p class="dica">Toque num registro para lançar de novo.</p>
       <ul class="list" id="recent"></ul>
     </div>
   </section>
@@ -192,7 +200,7 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
       </div>
       <ul class="list" id="mesList"></ul>
       <p class="sub">Para apagar, toque em ✕ e depois em Apagar. O registro vai para a aba lixeira da planilha.</p>
-      <div id="delMsg"></div>
+      <div id="delMsg" role="status" aria-live="polite"></div>
     </div>
   </section>
 
@@ -226,7 +234,8 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
       <h2>Texto para enviar a ela</h2>
       <textarea id="dText" readonly></textarea>
       <button class="primary" id="btnCopy" type="button">Copiar texto</button>
-      <div id="copyMsg"></div>
+      <button class="ghost hidden" id="btnShare" type="button" style="width:100%;margin-top:8px">Enviar pelo WhatsApp ou outro app</button>
+      <div id="copyMsg" role="status" aria-live="polite"></div>
     </div>
   </section>
 </main>
@@ -239,17 +248,17 @@ textarea{width:100%;min-height:140px;font:14px/1.4 inherit;border:1px solid var(
   <button class="sai" id="scanSair" type="button">Fechar</button>
 </div>
 <nav class="tabs" id="tabs" role="tablist">
-  <button role="tab" data-go="lancar" aria-selected="true"><span class="ic">＋</span>Lançar</button>
-  <button role="tab" data-go="mes" aria-selected="false"><span class="ic">▤</span>Mês</button>
-  <button role="tab" data-go="saldos" aria-selected="false"><span class="ic">◎</span>Saldos</button>
-  <button role="tab" data-go="dela" aria-selected="false"><span class="ic">♡</span>Dela</button>
+  <button role="tab" data-go="lancar" aria-selected="true"><span class="ic" aria-hidden="true">＋</span>Lançar</button>
+  <button role="tab" data-go="mes" aria-selected="false"><span class="ic" aria-hidden="true">▤</span>Mês</button>
+  <button role="tab" data-go="saldos" aria-selected="false"><span class="ic" aria-hidden="true">◎</span>Saldos</button>
+  <button role="tab" data-go="dela" aria-selected="false"><span class="ic" aria-hidden="true">♡</span>Dela</button>
 </nav>
 
 <script>
 "use strict";
 {
 const ABAS = ["lancamentos","entradas","contas","ajustes","transferencias","repasses","categorias","conciliacao"];
-const DEFAULT_CATS = ["Contas da casa","Mercado","Moradia","Saúde","Pessoal","Outros"];
+const DEFAULT_CATS = ["Mercado","Moradia","Contas da casa","Saúde","Transporte","Educação","Lazer","Pessoal","Outros"];
 const MESES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 const CFG_KEY = "contasCasa.cfg", CACHE_KEY = "contasCasa.dados";
 
@@ -356,7 +365,24 @@ function lerCache(){ try { return JSON.parse(localStorage.getItem(CACHE_KEY)||"n
 function setStatus(s){ $("st").textContent = s; }
 function temAcesso(c){ return !!(c && c.url && c.token && c.exp && c.exp > Date.now()); }
 // Sem acesso válido: a entrada com usuário e senha fica na tela principal, que depois volta para cá.
+const RASC_KEY = "contasCasa.rascunho";
+function guardarRascunho(){
+  try {
+    const r = { kind, tipo, valor: $("fValor").value, data: $("fData").value, desc: $("fDesc").value, cat: $("fCat").value, conta: $("fConta").value, parc: $("fParc").value, nota };
+    if (r.valor || r.desc || r.nota) sessionStorage.setItem(RASC_KEY, JSON.stringify(r));
+  } catch(_) {}
+}
+function voltarRascunho(){
+  let r = null; try { r = JSON.parse(sessionStorage.getItem(RASC_KEY)||"null"); sessionStorage.removeItem(RASC_KEY); } catch(_) {}
+  if (!r) return;
+  escolher("kind", r.kind || "gasto"); escolher("fTipo", r.tipo || "meu");
+  $("fValor").value = r.valor || ""; if (r.data) $("fData").value = r.data; $("fDesc").value = r.desc || "";
+  $("fCat").value = r.cat || ""; $("fParc").value = r.parc || "1"; contaPendente = r.conta || "";
+  nota = r.nota || null; mostrarNota(); render();
+  msg($("saveMsg"),"info","Voltei com o que você tinha digitado. Confira e toque em Salvar.");
+}
 function precisaEntrar(aviso){
+  guardarRascunho();
   try {
     const c = lerCfg();
     if (c && c.url) localStorage.setItem(CFG_KEY, JSON.stringify({ url: c.url }));
@@ -364,7 +390,14 @@ function precisaEntrar(aviso){
   } catch(_) {}
   location.replace("./?volta=" + (location.hash === "#nota" ? "rapido-nota" : "rapido"));
 }
-let tmr = null;
+let tmr = null, contaPendente = null;
+function ultConta(k){ try { return localStorage.getItem("contasCasa.ultConta." + k); } catch(_) { return null; } }
+function escolher(id, v){
+  const b = document.querySelector("#" + id + ' button[data-v="' + v + '"]');
+  if (!b) return;
+  document.querySelectorAll("#" + id + " button").forEach(x => x.setAttribute("aria-pressed", String(x===b)));
+  if (id === "kind") kind = v; else if (id === "fTipo") tipo = v;
+}
 function schedule(){ clearTimeout(tmr); tmr = setTimeout(render, 60); }
 
 /* ---------- estado da interface ---------- */
@@ -385,6 +418,35 @@ function share(l){ // parte meu / dela
   return { meu:v, dela:0 };
 }
 
+/* ---------- atalhos de toque ---------- */
+function catMaisUsadas(){
+  const lim = new Date(Date.now() - 120*864e5).toISOString().slice(0,10), n = {};
+  (data.lancamentos||[]).forEach(l => { const c=(l.categoria||"").trim(); if (c && String(l.data||"") >= lim) n[c]=(n[c]||0)+1; });
+  const top = Object.keys(n).sort((a,b)=>n[b]-n[a]).slice(0,6);
+  DEFAULT_CATS.forEach(c => { if (top.length < 6 && !top.includes(c)) top.push(c); });
+  return top;
+}
+function marcarCatChips(){
+  const v = $("fCat").value.trim();
+  $("catChips").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.c === v ? "true" : "false"));
+}
+function desenharCatChips(){
+  $("catChips").replaceChildren(...catMaisUsadas().map(c => { const b=document.createElement("button"); b.type="button"; b.dataset.c=c; b.textContent=c; return b; }));
+  marcarCatChips();
+}
+function marcarDataChips(){
+  const v = $("fData").value, h = todayISO(), o = new Date(Date.now()-864e5); const ontem = o.getFullYear()+"-"+String(o.getMonth()+1).padStart(2,"0")+"-"+String(o.getDate()).padStart(2,"0");
+  $("dataChips").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", (b.dataset.d==="0"?h:ontem) === v ? "true" : "false"));
+}
+document.addEventListener("click", ev => {
+  const c = ev.target.closest("#catChips button");
+  if (c){ $("fCat").value = c.dataset.c; marcarCatChips(); return; }
+  const d = ev.target.closest("#dataChips button");
+  if (d){ const t = new Date(Date.now() - Number(d.dataset.d)*864e5); $("fData").value = t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0"); marcarDataChips(); }
+});
+["input","change"].forEach(t => { document.addEventListener(t, ev => { if (ev.target && ev.target.id === "fCat") marcarCatChips(); if (ev.target && ev.target.id === "fData") marcarDataChips(); }); });
+setInterval(() => { if ($("catChips")) { marcarCatChips(); marcarDataChips(); } }, 800);
+
 /* ---------- render ---------- */
 function render(){
   const loaded = !!data.lancamentos;
@@ -394,10 +456,12 @@ function render(){
 
 function renderForm(){
   const cl = $("catList"); cl.replaceChildren(...categorias().map(c => { const o=document.createElement("option"); o.value=c; return o; }));
+  desenharCatChips();
   const sel = $("fConta"); const cur = sel.value;
   const opts = [["","Sem conta (dinheiro / outro)"]].concat(contas().map(c => [c.id, (c.nome||"").trim()]));
   sel.replaceChildren(...opts.map(([v,t]) => { const o=document.createElement("option"); o.value=v; o.textContent=t; return o; }));
   if (opts.some(o => o[0]===cur)) sel.value = cur;
+  if (contaPendente !== null && opts.some(o => o[0]===contaPendente)){ sel.value = contaPendente; contaPendente = null; }
   const g = kind === "gasto";
   $("wTipo").classList.toggle("hidden", !g);
   $("wCat").classList.toggle("hidden", !g);
@@ -445,7 +509,8 @@ function moveItem(m, withDelete){
 function renderRecent(){
   const ul = $("recent");
   const all = allMoves().filter(m => m.criado).sort((a,b) => String(b.criado).localeCompare(String(a.criado))).slice(0,6);
-  ul.replaceChildren(...(all.length ? all.map(m => moveItem(m,false)) : [el("li","empty","Nada ainda.")]));
+  if (!data.lancamentos){ ul.replaceChildren(el("li","empty","Carregando…")); return; }
+  ul.replaceChildren(...(all.length ? all.map(m => { const li = moveItem(m,false); li.title = "Lançar de novo"; li.addEventListener("click", () => repetir(m)); return li; }) : [el("li","empty","Nada ainda.")]));
 }
 
 function bars(box, entries, total){
@@ -580,6 +645,31 @@ function renderDela(){
   $("dText").value = lines.join("\n");
 }
 
+/* ---------- repetir e sugerir ---------- */
+function repetir(m){
+  escolher("kind", m.kind);
+  if (m.kind === "gasto") escolher("fTipo", m.tipo === "dela" ? "dela" : "meu");
+  $("fValor").value = m.valor ? String(m.valor.toFixed(2)).replace(".", ",") : "";
+  $("fDesc").value = (m.desc||"").replace(/\s*\(\d+\/\d+\)\s*$/, "").trim();
+  $("fCat").value = m.kind === "gasto" ? (m.cat||"").trim() : "";
+  $("fData").value = todayISO(); $("fParc").value = "1";
+  contaPendente = m.conta || "";
+  nota = null; mostrarNota(); render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  msg($("saveMsg"),"info","Preenchido com " + ((m.desc||"").trim() || "o registro") + ". Confira o valor e toque em Salvar.");
+  $("fValor").focus();
+}
+function sugerirPelaDescricao(){
+  if (kind !== "gasto") return;
+  const d = $("fDesc").value.trim().toLowerCase(); if (d.length < 3) return;
+  const ult = (data.lancamentos||[]).filter(l => (l.descricao||"").trim().toLowerCase() === d)
+    .sort((a,b) => String(b.criadoEm||b.data).localeCompare(String(a.criadoEm||a.data)))[0];
+  if (!ult) return;
+  if (!$("fCat").value && ult.categoria) $("fCat").value = ult.categoria.trim();
+  if (!$("fConta").value && ult.contaId && contas().some(c => c.id === ult.contaId)) $("fConta").value = ult.contaId;
+  const t = (ult.tipo||"").trim(); if (t === "meu" || t === "dela") escolher("fTipo", t);
+}
+
 /* ---------- apagar ---------- */
 let armed = null;
 function delButton(m){
@@ -601,11 +691,12 @@ async function doDelete(m){
     await api({ acao:"apagar", aba, id: m.obj.id });
     msg(box,"ok","Apagado: " + (m.desc||"").trim() + " (" + fmt(m.valor) + "). Uma cópia ficou na aba lixeira.");
   } catch(e){
-    msg(box,"err", e && e.code === "rede" ? "A planilha não confirmou. Pode ter apagado: atualize antes de tentar de novo." : errText(e));
+    msg(box,"err", !e || !e.code ? "A planilha não confirmou. Pode ter apagado: atualize antes de tentar de novo." : errText(e));
   } finally { busy = false; await carregar(); }
 }
 
 /* ---------- salvar ---------- */
+const pend = { assinatura: "", id: "" };
 async function save(ev){
   ev.preventDefault();
   if (busy) return;
@@ -620,18 +711,27 @@ async function save(ev){
   const pedido = { acao:"adicionar", tipo: kind, valor, data: dt, descricao: desc, contaId: $("fConta").value,
                    quem: tipo, categoria: $("fCat").value.trim() || "Outros", parcelas: kind === "gasto" ? n : 1 };
   if (nota && kind === "gasto"){ pedido.nota = nota.chave; pedido.notaUrl = nota.url; }
+  // Mesmo pedido repetido depois de uma falha leva o mesmo número: a planilha não grava duas vezes.
+  const assinatura = JSON.stringify(pedido);
+  if (assinatura !== pend.assinatura){ pend.assinatura = assinatura; pend.id = uuid(); }
+  pedido.idCliente = pend.id;
   busy = true; $("btnSave").disabled = true; msg(box,"info","Salvando…");
   try{
-    await api(pedido);
+    const resp = await api(pedido);
+    pend.assinatura = ""; pend.id = "";
+    try { localStorage.setItem("contasCasa.ultConta." + kind, pedido.contaId || ""); } catch(_) {}
+    if (navigator.vibrate) navigator.vibrate(30);
+    const jaEstava = resp && resp.jaSalvo;
     const what = kind === "gasto" ? (n>1 ? n+" parcelas de "+fmt(valor) : "Gasto de "+fmt(valor)+" ("+tipo+")") : kind === "entrada" ? "Entrada de "+fmt(valor) : "Repasse de "+fmt(valor);
     const comNota = !!pedido.nota;
-    msg(box,"ok","Salvo na planilha: " + what + (desc ? " · " + desc : "") + (comNota ? " · nota guardada em PDF" : "") + ".");
-    $("fValor").value = ""; $("fDesc").value = ""; $("fParc").value = "1"; nota = null; mostrarNota();
-    busy = false; await carregar(); msg(box,"ok","Salvo na planilha: " + what + (desc ? " · " + desc : "") + (comNota ? " · nota guardada em PDF" : "") + ".");
+    const texto = (jaEstava ? "Já estava salvo na planilha: " : "Salvo na planilha: ") + what + (desc ? " · " + desc : "") + (comNota ? " · nota guardada em PDF" : "") + ".";
+    msg(box,"ok",texto);
+    $("fValor").value = ""; $("fDesc").value = ""; $("fCat").value = ""; $("fParc").value = "1"; $("fData").value = todayISO(); nota = null; mostrarNota();
+    busy = false; await carregar(); msg(box,"ok",texto);
   } catch(e){
     if (e && e.code === "sessao") precisaEntrar(errText(e));
     else if (e && (e.code === "app" || e.code === "http")) msg(box,"err",errText(e));
-    else msg(box,"err","A planilha não confirmou. Pode ter salvo: confira em Últimos registros antes de tentar de novo.");
+    else msg(box,"err","A planilha não confirmou. Toque em Salvar de novo quando tiver internet: se já tinha salvo, não grava duas vezes.");
   } finally { busy = false; $("btnSave").disabled = false; }
 }
 
@@ -643,7 +743,7 @@ function carregarJsQR(){
   if (window.jsQR) return Promise.resolve(window.jsQR);
   return new Promise((ok, falha) => {
     const sc = document.createElement("script");
-    sc.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+    sc.src = "vendor/jsQR.js";
     sc.onload = () => window.jsQR ? ok(window.jsQR) : falha(new Error("jsQR"));
     sc.onerror = () => falha(new Error("jsQR"));
     document.head.appendChild(sc);
@@ -666,10 +766,13 @@ function pararCamera(){
   if (scanStream){ scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
   $("scanVideo").srcObject = null;
 }
-function fecharScan(){ pararCamera(); $("scan").classList.add("hidden"); }
+function esconderScan(){ pararCamera(); $("scan").classList.add("hidden"); }
+function fecharScan(){ if (history.state && history.state.scan) history.back(); else esconderScan(); }
+window.addEventListener("popstate", () => { if (!$("scan").classList.contains("hidden")) esconderScan(); });
 async function abrirScan(){
   if (!cfg){ precisaEntrar(""); return; }
   $("scan").classList.remove("hidden");
+  if (!(history.state && history.state.scan)) history.pushState({ scan: 1 }, "");
   $("scanTxt").textContent = "Aponte a câmera para o QR code no pé da nota.";
   try {
     if ("BarcodeDetector" in window){
@@ -776,7 +879,8 @@ function segment(id, cb){
     cb(b.dataset.v);
   });
 }
-segment("kind", v => { kind = v; msg($("saveMsg"),"",""); render(); });
+segment("kind", v => { kind = v; msg($("saveMsg"),"",""); const u = ultConta(v); if (u !== null) contaPendente = u; render(); });
+$("fDesc").addEventListener("change", sugerirPelaDescricao);
 segment("fTipo", v => { tipo = v; });
 segment("mesFiltro", v => { filtro = v; renderMes(); });
 $("fParc").addEventListener("input", renderForm);
@@ -789,6 +893,8 @@ document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("cl
   window.scrollTo(0,0);
 }));
 $("btnRefresh").addEventListener("click", () => { if (cfg) carregar(); });
+if (navigator.share) $("btnShare").classList.remove("hidden");
+$("btnShare").addEventListener("click", () => { navigator.share({ text: $("dText").value }).catch(() => {}); });
 $("btnCopy").addEventListener("click", async () => {
   const t = $("dText").value;
   try { await navigator.clipboard.writeText(t); msg($("copyMsg"),"ok","Texto copiado."); }
@@ -808,18 +914,38 @@ $("btnSair").addEventListener("click", () => {
 });
 
 $("fData").value = todayISO();
-// código vindo no link (#c=...): salva e tira do endereço
-const h = location.hash.match(/^#c=([\w=-]+)$/);
-if (h){ const c = decodeCodigo(h[1]), atual = lerCfg(); if (c && !(atual && atual.url === c.url)){ try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch(_) {} } history.replaceState(null, "", location.pathname); }
-cfg = lerCfg();
-if (!temAcesso(cfg)) { cfg = null; precisaEntrar(""); }
-else {
-  const c = lerCache(); if (c){ aplicar(c.dados); lastSync = c.quando; offline = true; }
-  render(); carregar();
+// Só aceita a ponte da sua planilha (mesma impressão digital do index.html).
+const URL_OK = "51cac99b497efe56614c4d8e08de293fe85d273fb13e1c79b92de4deea2b5a90";
+async function conferirUrl(url){
+  try {
+    const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(url||"")));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,"0")).join("") === URL_OK;
+  } catch(_) { return false; }
 }
-if (location.hash === "#nota" && cfg) { history.replaceState(null, "", location.pathname); setTimeout(abrirScan, 300); }
-if (location.hash === "#dela") { const b = document.querySelector('nav.tabs button[data-go="dela"]'); if (b) b.click(); }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && cfg && !busy) carregar(); });
+(async () => {
+  // código vindo no link (#c=...): salva e tira do endereço
+  const h = location.hash.match(/^#c=([\w=-]+)$/);
+  if (h){
+    const c = decodeCodigo(h[1]), atual = lerCfg();
+    history.replaceState(null, "", location.pathname);
+    if (c && await conferirUrl(c.url) && !(atual && atual.url === c.url)){ try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch(_) {} }
+  }
+  cfg = lerCfg();
+  if (cfg && !(await conferirUrl(cfg.url))){ try { localStorage.removeItem(CFG_KEY); } catch(_) {} cfg = null; location.replace("./"); return; }
+  if (!temAcesso(cfg)) { cfg = null; precisaEntrar(""); return; }
+  const c = lerCache(); if (c){ aplicar(c.dados); lastSync = c.quando; offline = true; }
+  voltarRascunho();
+  render(); carregar();
+  if (location.hash === "#nota") { history.replaceState(null, "", location.pathname); setTimeout(abrirScan, 300); }
+  if (location.hash === "#lancar") { history.replaceState(null, "", location.pathname); setTimeout(() => $("fValor").focus(), 200); }
+  if (location.hash === "#dela") { const b = document.querySelector('nav.tabs button[data-go="dela"]'); if (b) b.click(); }
+})();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  // app aberto de ontem: a data volta para hoje se o formulário estiver vazio
+  if (!$("fValor").value && !$("fDesc").value && !busy) $("fData").value = todayISO();
+  if (cfg && !busy) carregar();
+});
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 </script>

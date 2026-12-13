@@ -66,6 +66,26 @@ function paginaNota_(html) {
 function pastaNotas_() { return pastaNome_('PASTA_NOTAS', 'Contas da Casa – Notas fiscais'); }
 function nomeArqNota_(chave) { return 'NFC-e ' + chave + '.pdf'; }
 
+function govOk_(u) {
+  const h = String(u).match(/^https?:\/\/([a-z0-9.-]+)(:\d+)?(\/|\?|$)/i);
+  return !!(h && /\.gov\.br$/i.test(h[1]));
+}
+// abre a consulta seguindo no máximo 3 redirecionamentos, e só para endereços .gov.br
+function buscarGov_(url) {
+  for (let i = 0; i < 4; i++) {
+    if (!govOk_(url)) throw new Error('A consulta mandou para fora da Secretaria da Fazenda.');
+    const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: false,
+      headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36', 'Accept-Language': 'pt-BR' } });
+    const c = r.getResponseCode();
+    if (c < 300 || c >= 400) return r;
+    const h = r.getAllHeaders(), loc = h.Location || h.location;
+    if (!loc) return r;
+    const base = url.match(/^https?:\/\/[^\/?#]+/i)[0];
+    url = /^https?:\/\//i.test(loc) ? loc : (String(loc).charAt(0) === '/' ? base + loc : url.replace(/[^\/]*$/, '') + loc);
+  }
+  throw new Error('A consulta redirecionou vezes demais.');
+}
+
 // Chamado pelo celular depois de ler o QR code. Não grava nada na planilha.
 function lerNota(pin, url) {
   url = String(url || '').trim();
@@ -78,8 +98,7 @@ function lerNota(pin, url) {
   if (ja.hasNext()) nota.jaGuardada = ja.next().getUrl();
   let pag = null;
   try {
-    const r = UrlFetchApp.fetch(url.replace(/\|/g, '%7C'), { muteHttpExceptions: true, followRedirects: true,
-      headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36', 'Accept-Language': 'pt-BR' } });
+    const r = buscarGov_(url.replace(/\|/g, '%7C'));
     if (r.getResponseCode() === 200) pag = paginaNota_(r.getContentText('UTF-8'));
     else nota.aviso = 'A consulta da Secretaria da Fazenda respondeu com erro ' + r.getResponseCode() + '.';
   } catch (e) { nota.aviso = 'Não consegui abrir a consulta da Secretaria da Fazenda agora.'; }

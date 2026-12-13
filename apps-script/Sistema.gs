@@ -26,13 +26,13 @@ const TIPOS = ['meu', 'dela', 'dividido'];
 const CATS = ['Mercado', 'Moradia', 'Contas da casa', 'Saúde', 'Transporte', 'Educação', 'Lazer', 'Pessoal', 'Outros'];
 
 
-let FILA_ = null, TOCADAS_ = null;
+let FILA_ = null, TOCADAS_ = null, CATS_ = null;
 function comLock_(fn) {
 const lock = LockService.getScriptLock();
 lock.waitLock(20000);
-FILA_ = {}; TOCADAS_ = new Set();
+FILA_ = {}; TOCADAS_ = new Set(); CATS_ = null;
 try { const r = fn(); gravarFila_(); SpreadsheetApp.flush(); return r; }
-finally { FILA_ = null; TOCADAS_ = null; lock.releaseLock(); }
+finally { FILA_ = null; TOCADAS_ = null; CATS_ = null; lock.releaseLock(); }
 }
 
 function gravarFila_() {
@@ -68,6 +68,7 @@ return cols.map(c => c === 'valor' ? '#,##0.00' : NUM.includes(c) ? '0' : '@');
 }
 
 function anexar_(nome, o) {
+if (nome === 'categorias') CATS_ = null;
 if (FILA_) { (FILA_[nome] = FILA_[nome] || []).push(o); TOCADAS_.add(nome); return; }
 const sh = aba_(nome), cols = ABAS[nome];
 const rg = sh.getRange(sh.getLastRow() + 1, 1, 1, cols.length);
@@ -104,7 +105,10 @@ return o;
 }
 
 function categorias_() {
-return CATS.concat(ler_('categorias').map(c => c.nome));
+if (CATS_ && FILA_) return CATS_;
+const r = CATS.concat(ler_('categorias').map(c => c.nome));
+if (FILA_) CATS_ = r;
+return r;
 }
 
 // ---------- validação ----------
@@ -327,6 +331,7 @@ function conciliarOfx(pin, contaId, ofxId, itens) {
       const fitid = TXT_(it.fitid);
       if (!fitid) return;
       if (ja.has(fitid)) { cont.repetidos++; return; }
+      if (!Math.round(Number(it.valor))) { cont.ignorados++; return; }
       const data = data_(it.data), centavos = centavos_(it.valor, { neg: true });
       const memo = TXT_(it.memo);
       let vinculo = '';

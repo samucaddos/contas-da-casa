@@ -3,9 +3,13 @@
 function pastaNome_(chave, nome) {
 const p = PropertiesService.getScriptProperties();
 const id = p.getProperty(chave);
-if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* apagada: procura ou cria outra */ } }
+// se a pasta guardada foi apagada, procura ou cria outra
+if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
+const eu = DriveApp.getRootFolder().getOwner().getEmail();
 const it = DriveApp.getFoldersByName(nome);
-const pasta = it.hasNext() ? it.next() : DriveApp.createFolder(nome);
+let pasta = null;
+while (!pasta && it.hasNext()) { const f = it.next(); const o = f.getOwner(); if (o && o.getEmail() === eu) pasta = f; }
+if (!pasta) pasta = DriveApp.createFolder(nome);
 p.setProperty(chave, pasta.getId());
 return pasta;
 }

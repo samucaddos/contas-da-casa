@@ -83,6 +83,17 @@ label.l2{margin-top:12px}
       return { url: url };
     } catch (_) { return null; }
   }
+  // Só aceita a ponte da sua planilha: o app guarda a impressão digital (SHA-256) do endereço
+  // dela, sem o endereço. Um link com outro endereço é recusado, então ninguém consegue
+  // mandar um link que leve sua senha para outro lugar.
+  var URL_OK = "51cac99b497efe56614c4d8e08de293fe85d273fb13e1c79b92de4deea2b5a90";
+  function conferirUrl(url) {
+    try {
+      return crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(url || ""))).then(function (b) {
+        return Array.prototype.map.call(new Uint8Array(b), function (x) { return ("0" + x.toString(16)).slice(-2); }).join("") === URL_OK;
+      }, function () { return false; });
+    } catch (_) { return Promise.resolve(false); }
+  }
   function ler(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
   function gravar(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); return true; } catch (_) { return false; } }
 
@@ -205,6 +216,7 @@ label.l2{margin-top:12px}
               var nome = decodeURIComponent(r.headers.get("X-Nome") || "extrato.ofx");
               return r.blob().then(function (b) {
                 c.delete("./compartilhado");
+                if (!confirm("Abrir o arquivo " + nome + " na importação de extrato?")) return;
                 var arq = document.getElementById("oArq"); if (!arq) return;
                 try {
                   var dt = new DataTransfer(); dt.items.add(new File([b], nome, { type: b.type || "" }));
@@ -223,13 +235,19 @@ label.l2{margin-top:12px}
   var CSS = '<style>' +
     '.cc-fora{display:none!important}' +
     '.cc-nota{font-size:14px;opacity:.8;margin:6px 0 0}' +
-    '.cc-nota a,.cc-rodape a{color:inherit;text-decoration:underline}' +
+    '.cc-nota a,.cc-rodape a{color:inherit;text-decoration:underline}.cc-rodape a{display:inline-block;padding:12px 4px}' +
     '.cc-rodape{display:flex;gap:8px;justify-content:center;font-size:13px;opacity:.7;padding:18px 8px calc(96px + env(safe-area-inset-bottom))}' +
     '.cc-offline{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9999;background:#5B3B00;color:#fff;font-size:13px;padding:6px 12px;border-radius:999px;display:none;max-width:92vw;text-align:center}' +
     '.cc-offline.on{display:block}' +
     '.cc-nota-fab{position:fixed;right:calc(14px + env(safe-area-inset-right));bottom:calc(84px + env(safe-area-inset-bottom));z-index:9998;background:#0B6E78;color:#fff;font:700 14px system-ui,sans-serif;padding:12px 16px;border-radius:999px;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}' +
     '@media (min-width:761px){.cc-nota-fab{bottom:calc(20px + env(safe-area-inset-bottom))}}' +
-    '@media (max-width:760px){.navbar{padding-bottom:env(safe-area-inset-bottom)}}' +
+    '@media (max-width:760px){.navbar{padding-bottom:env(safe-area-inset-bottom)}' +
+      'input,select,textarea{font-size:16px}' +
+      '.app{padding-top:calc(14px + env(safe-area-inset-top));padding-inline:max(12px,env(safe-area-inset-left))}' +
+      'button[type=submit]{min-height:46px}' +
+      '.tabela{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;margin-inline:-4px;padding-inline:4px}' +
+      'th,td{padding:9px 6px}}' +
+    'html{-webkit-text-size-adjust:100%}button,a,select,input{touch-action:manipulation;-webkit-tap-highlight-color:transparent}' +
     '</style>';
   var HEAD = '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">' +
     '<meta name="theme-color" content="#0C2F38"><meta name="apple-mobile-web-app-capable" content="yes">' +
@@ -270,6 +288,13 @@ label.l2{margin-top:12px}
     var cfg = null; try { cfg = JSON.parse(ler(CFG_KEY) || "null"); } catch (_) {}
     var aviso = null; try { aviso = sessionStorage.getItem(AVISO_KEY); sessionStorage.removeItem(AVISO_KEY); } catch (_) {}
     if (!cfg || !cfg.url) { mostrarConectar(aviso); return; }
+    conferirUrl(cfg.url).then(function (ok) {
+      if (ok) { seguir(cfg, aviso); return; }
+      gravar(CFG_KEY, null); gravar(TELA_KEY, null);
+      mostrarConectar("O endereço guardado neste celular não é o da sua planilha. Abra o app pela página de conexão.");
+    });
+  }
+  function seguir(cfg, aviso) {
     if (!temAcesso(cfg)) { mostrarEntrar(aviso || (cfg.token ? "Sua entrada venceu. Entre de novo com seu usuário e senha." : "")); return; }
     var tela = ler(TELA_KEY);
     if (tela) { abrir(tela); return; }
@@ -285,8 +310,11 @@ label.l2{margin-top:12px}
   function conectarCom(texto) {
     var c = decodeCodigo(texto);
     if (!c) { mostrarConectar("Esse endereço não parece certo. Confira se copiou ele inteiro."); return; }
-    gravar(CFG_KEY, JSON.stringify(c)); gravar(TELA_KEY, null); el("codigo").value = "";
-    mostrarEntrar("");
+    conferirUrl(c.url).then(function (ok) {
+      if (!ok) { mostrarConectar("Esse endereço não é o da sua planilha. Copie de novo na sua página de conexão."); return; }
+      gravar(CFG_KEY, JSON.stringify(c)); gravar(TELA_KEY, null); el("codigo").value = "";
+      mostrarEntrar("");
+    });
   }
 
   function nomeAparelho() {
@@ -302,6 +330,8 @@ label.l2{margin-top:12px}
     var u = el("usuario").value.trim(), s = el("senha").value;
     if (!u || !s) { mostrarEntrar("Preencha usuário e senha."); return; }
     el("bEntrar").disabled = true; el("msgEntrar").className = "msg"; el("msgEntrar").textContent = "Conferindo…";
+    conferirUrl(cfg.url).then(function (okUrl) {
+    if (!okUrl) { el("bEntrar").disabled = false; el("senha").value = ""; gravar(CFG_KEY, null); mostrarConectar("O endereço guardado não é o da sua planilha. Abra o app pela página de conexão."); return; }
     fetch(cfg.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ acao: "login", usuario: u, senha: s, aparelho: nomeAparelho() }), redirect: "follow" })
       .then(function (r) { if (!r.ok) throw new Error("http"); return r.json(); })
@@ -324,6 +354,7 @@ label.l2{margin-top:12px}
         else mostrarEntrar(j.erro || "Algo falhou. Tente de novo.");
       })
       .catch(function () { el("bEntrar").disabled = false; mostrarEntrar("Não consegui falar com a planilha. Confira a internet e tente de novo."); });
+    });
   });
   el("fConectar").addEventListener("submit", function (ev) { ev.preventDefault(); conectarCom(el("codigo").value); });
   el("bColar").addEventListener("click", function () {
@@ -332,16 +363,21 @@ label.l2{margin-top:12px}
   });
 
   // código vindo no link (#c=...): salva e tira do endereço
+  // a troca de página só pode ser feita depois que esta terminou de carregar
+  function comecar() {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(iniciar, 0); });
+    else setTimeout(iniciar, 0);
+  }
   var h = location.hash.match(/^#c=([\w=-]+)$/);
   if (h) {
     var c = decodeCodigo(h[1]), atual = null;
     try { atual = JSON.parse(ler(CFG_KEY) || "null"); } catch (_) {}
-    if (c && !(atual && atual.url === c.url)) { gravar(CFG_KEY, JSON.stringify(c)); gravar(TELA_KEY, null); }
     history.replaceState(null, "", location.pathname + location.search);
-  }
-  // a troca de página só pode ser feita depois que esta terminou de carregar
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(iniciar, 0); });
-  else setTimeout(iniciar, 0);
+    (c ? conferirUrl(c.url) : Promise.resolve(false)).then(function (ok) {
+      if (ok && !(atual && atual.url === c.url)) { gravar(CFG_KEY, JSON.stringify(c)); gravar(TELA_KEY, null); }
+      comecar();
+    });
+  } else comecar();
 })();
 </script>
 </body>
