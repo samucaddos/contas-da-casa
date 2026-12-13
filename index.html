@@ -296,6 +296,8 @@ label.l2{margin-top:12px}
   }
   function seguir(cfg, aviso) {
     if (!temAcesso(cfg)) { mostrarEntrar(aviso || (cfg.token ? "Sua entrada venceu. Entre de novo com seu usuário e senha." : "")); return; }
+    // o app abre no Modo rápido; o sistema completo abre com ?completo=1 (ou atalhos com outros parâmetros)
+    if (!location.search) { location.replace("rapido.html"); return; }
     var tela = ler(TELA_KEY);
     if (tela) { abrir(tela); return; }
     el("carregandoTxt").textContent = "Preparando o app pela primeira vez…";
@@ -344,6 +346,7 @@ label.l2{margin-top:12px}
           var volta = new URLSearchParams(location.search).get("volta");
           if (volta === "rapido") { location.replace("rapido.html"); return; }
           if (volta === "rapido-nota") { location.replace("rapido.html#nota"); return; }
+          if (!location.search) { location.replace("rapido.html"); return; }
           el("entrar").classList.add("hidden"); el("carregando").classList.remove("hidden");
           iniciar(); return;
         }

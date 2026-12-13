@@ -4,7 +4,7 @@
   "description": "O sistema completo das Contas da Casa no celular: lançar, ler nota fiscal pelo QR code, pagar, receber, conciliar extrato e relatórios.",
   "lang": "pt-BR",
   "id": "./",
-  "start_url": "./",
+  "start_url": "./rapido.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
