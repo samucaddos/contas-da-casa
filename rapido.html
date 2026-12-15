@@ -326,6 +326,7 @@ textarea{width:100%;min-height:140px;font:14px/1.45 inherit;border:1.5px solid t
   <p id="scanTxt">Aponte a câmera para o QR code ou o código de barras.</p>
   <button class="alt" id="scanFoto" type="button">Tirar foto do código</button>
   <input id="scanArq" type="file" accept="image/*" capture="environment" class="hidden">
+  <input id="fotoNota" type="file" accept="image/*" capture="environment" class="hidden">
   <button class="sai" id="scanSair" type="button">Fechar</button>
 </div>
 <div class="sheet hidden" id="edSheet" role="dialog" aria-modal="true" aria-labelledby="edTitle">
@@ -1257,11 +1258,11 @@ function lerCodigo(txt){
   if (!/^\d+$/.test(d)) return null;
   return (chaveNota(d) && { tipo: "chave", ...chaveNota(d) }) || boletoBancario(d) || contaConsumo(d) || null;
 }
-function usarCodigo(txt){
+function usarCodigo(txt, foto){
   const c = lerCodigo(txt);
   if (!c){ msg($("saveMsg"),"err","Não reconheci esse código. Leio o QR code e o código de barras da nota fiscal e o código de barras de boletos e contas."); return; }
   if (c.tipo === "qr") return usarQr(c.url);
-  if (c.tipo === "chave") return usarChave(c);
+  if (c.tipo === "chave") return usarChave(c, foto);
   return usarBoleto(c);
 }
 // nome e ramo da loja pelo CNPJ (dados públicos da Receita, pela BrasilAPI)
@@ -1284,7 +1285,7 @@ function catPorCnae(cnae){
   if (/^(4731|4732|4520|4530)/.test(cnae)) return tenta("Transporte");
   return "";
 }
-async function usarChave(c){
+async function usarChave(c, foto){
   if (kind !== "gasto"){ const b = document.querySelector('#kind button[data-v="gasto"]'); if (b) b.click(); }
   const tipoNota = c.modelo === "65" ? "NFC-e" : "NF-e";
   nota = { chave: c.chave, cnpj: c.cnpj, numero: c.numero, serie: c.serie, modelo: c.modelo, soChave: true };
@@ -1297,12 +1298,67 @@ async function usarChave(c){
     $("fDesc").value = nomeLoja(loja.nome).slice(0, 80);
     if (!$("fCat").value){ const cat = catPorCnae(loja.cnae) || catSugerida(loja.nome + " " + loja.razao + " " + loja.ramo); if (cat) $("fCat").value = cat; }
   }
-  nota.aviso = tipoNota + " nº " + c.numero + ", de " + c.mes.slice(5) + "/" + c.mes.slice(0, 4) + ". O código de barras só traz a chave da nota" +
-    (loja && loja.nome ? "; a loja veio do CNPJ." : ".") + " Valor, data e itens a Secretaria da Fazenda só mostra pelo QR code" +
-    (c.modelo === "65" ? ": leia o QR code da mesma nota para trazer tudo, ou consulte o valor na Fazenda." : ". Consulte o valor na Fazenda ou digite o valor do DANFE.");
+  nota.aviso = tipoNota + " nº " + c.numero + ", de " + c.mes.slice(5) + "/" + c.mes.slice(0, 4) + (loja && loja.nome ? "; a loja veio do CNPJ" : "") +
+    ". Tire uma foto da nota e eu leio o valor e a data.";
   mostrarNota(); atualizarCatHint();
-  msg(box,"info", (loja && loja.nome ? "Loja: " + nomeLoja(loja.nome) + ". " : "") + "Digite o valor e toque em Salvar gasto; a chave da nota vai junto.");
-  $("fValor").focus();
+  if (foto) return lerValorFoto(foto);
+  msg(box,"info", (loja && loja.nome ? "Loja: " + nomeLoja(loja.nome) + ". " : "") + "Toque em \"Tirar foto da nota\" para eu ler o valor, ou digite o valor. A nota vai em PDF junto.");
+}
+// Valor e data pela foto da nota: o Google lê o texto da foto (OCR) e eu procuro o total e a emissão.
+const DINHEIRO_ = "(\\d{1,3}(?:\\.\\d{3})*,\\d{2}|\\d+\\.\\d{2})(?!\\d)";
+function reaisTxt(v){ v = String(v); return Number(v.includes(",") ? v.replace(/\./g, "").replace(",", ".") : v); }
+function lerDanfe(texto){
+  const t = String(texto || "").replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ");
+  const out = { valor: null, data: null, chave: null, itens: null };
+  const rotulos = ["valor\\s*a\\s*pagar", "valor\\s*total\\s*da\\s*nota", "valor\\s*total\\s*(?:r\\$|\\(r\\$\\))", "total\\s*a\\s*pagar", "valor\\s*total", "total\\s*r\\$"];
+  for (const r of rotulos){
+    const m = t.match(new RegExp(r + "[^\\d]{0,60}" + DINHEIRO_, "i"));
+    if (m){ const v = reaisTxt(m[1]); if (v > 0 && v < 1e6){ out.valor = v; break; } }
+  }
+  const hoje = todayISO(), iso = (d) => d[3] + "-" + d[2] + "-" + d[1];
+  const ok = (x) => x <= hoje && x >= addDias(hoje, -400);
+  const e = t.match(/emiss[aã]o[^\d]{0,60}(\d{2})\/(\d{2})\/(\d{4})/i);
+  if (e && ok(iso(e))) out.data = iso(e);
+  if (!out.data){ for (const d of t.matchAll(/(\d{2})\/(\d{2})\/(\d{4})/g)){ if (ok(iso(d))){ out.data = iso(d); break; } } }
+  for (const k of t.matchAll(/(?:\d{4}[ .]?){10}\d{4}/g)){ const c = chaveNota(k[0].replace(/\D/g, "")); if (c){ out.chave = c.chave; break; } }
+  const q = t.match(/qtd\.?\s*total\s*de\s*itens[^\d]{0,15}(\d{1,3})/i);
+  if (q) out.itens = +q[1];
+  return out;
+}
+async function fotoParaBase64(arq){
+  try {
+    const bmp = await createImageBitmap(arq);
+    const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+    const url = cv.toDataURL("image/jpeg", 0.88);
+    return { tipo: "image/jpeg", b64: url.slice(url.indexOf(",") + 1) };
+  } catch(_){
+    const url = await new Promise((ok, erro) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = erro; fr.readAsDataURL(arq); });
+    return { tipo: arq.type || "image/jpeg", b64: String(url).slice(String(url).indexOf(",") + 1) };
+  }
+}
+async function lerValorFoto(arq){
+  if (!arq || !nota) return;
+  const alvo = nota, box = $("saveMsg");
+  msg(box, "info", "Lendo o valor na foto da nota…");
+  try {
+    const f = await fotoParaBase64(arq);
+    const j = await api({ fn:"lerExtrato", args:["", "nota.jpg", f.tipo, f.b64] });
+    if (nota !== alvo) return;
+    const d = lerDanfe(j.r && j.r.texto);
+    if (d.chave && d.chave !== alvo.chave){ msg(box, "err", "Essa foto parece ser de outra nota. Tire a foto da mesma nota do código lido."); return; }
+    if (d.valor){ alvo.valor = d.valor; $("fValor").value = d.valor.toFixed(2).replace(".", ","); }
+    if (d.data) $("fData").value = d.data;
+    alvo.aviso = "Valor" + (d.data ? " e data" : "") + " lidos da foto da nota" + (d.itens ? " (" + d.itens + (d.itens === 1 ? " item" : " itens") + ")" : "") + ".";
+    alvo.fotoLida = !!d.valor;
+    mostrarNota();
+    if (d.valor) msg(box, "ok", "Li " + fmt(d.valor) + (d.data ? " de " + d.data.slice(8) + "/" + d.data.slice(5, 7) : "") + " na foto. Confira e toque em Salvar gasto.");
+    else { msg(box, "info", "Não achei o valor na foto. Tire outra mais de perto, com o total nítido, ou digite o valor."); $("fValor").focus(); }
+  } catch(e){
+    msg(box, "err", e && e.code === "app" ? "Não consegui ler a foto: " + e.message : errText(e));
+  }
 }
 function usarBoleto(b){
   const desc = b.tipo === "boleto" ? ("Boleto" + (b.banco ? " " + b.banco : "")) : b.segmento;
@@ -1353,7 +1409,7 @@ async function abrirScan(){
       if (!scanStream) return;
       if (v.readyState >= 2 && v.videoWidth){
         let t = ""; try { t = await decodificar(v, v.videoWidth, v.videoHeight); } catch(_) {}
-        if (t){ fecharScan(); usarCodigo(t); return; }
+        if (t){ fecharScan(); usarCodigo(t, arq); return; }
       }
       scanTimer = setTimeout(passo, scanDetTudo ? 250 : 120);
     };
@@ -1409,7 +1465,12 @@ function mostrarNota(){
   }
   const site = nota.soChave ? siteConsulta(nota) : "";
   if (nota.soChave){
-    const cons = el("button", null, site ? "Consultar valor na Fazenda" : "Copiar chave da nota"); cons.type = "button";
+    const foto = el("button", null, nota.fotoLida ? "Ler outra foto" : "Tirar foto da nota"); foto.type = "button";
+    foto.addEventListener("click", () => $("fotoNota").click());
+    acoes.appendChild(foto);
+  }
+  if (nota.soChave && !nota.fotoLida){
+    const cons = el("button", null, site ? "Consultar na Fazenda" : "Copiar chave da nota"); cons.type = "button";
     cons.addEventListener("click", () => consultarFazenda(nota, site));
     acoes.appendChild(cons);
   }
@@ -1458,6 +1519,7 @@ $("btnScan").addEventListener("click", abrirScan);
 $("scanSair").addEventListener("click", fecharScan);
 $("scanFoto").addEventListener("click", () => { pararCamera(); $("scanArq").click(); });
 $("scanArq").addEventListener("change", (ev) => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; lerFotoQr(f); });
+$("fotoNota").addEventListener("change", (ev) => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; lerValorFoto(f); });
 
 /* ---------- eventos ---------- */
 function segment(id, cb){
