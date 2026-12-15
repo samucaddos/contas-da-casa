@@ -182,7 +182,7 @@ textarea{width:100%;min-height:140px;font:14px/1.45 inherit;border:1.5px solid t
       <button data-v="repasse" aria-pressed="false">Repasse</button>
     </div>
     <form class="card" id="form" novalidate>
-      <button class="scanbtn" id="btnScan" type="button">Escanear QR code da nota fiscal</button>
+      <button class="scanbtn" id="btnScan" type="button">Ler QR code ou código de barras</button>
       <div class="notabox hidden" id="notaBox"></div>
       <label for="fValor">Valor (R$)</label>
       <input id="fValor" class="valor" inputmode="decimal" placeholder="0,00" autocomplete="off">
@@ -321,10 +321,10 @@ textarea{width:100%;min-height:140px;font:14px/1.45 inherit;border:1.5px solid t
   </section>
 </main>
 
-<div class="scan hidden" id="scan" role="dialog" aria-label="Ler QR code da nota">
+<div class="scan hidden" id="scan" role="dialog" aria-label="Ler QR code ou código de barras">
   <video id="scanVideo" playsinline muted></video>
-  <p id="scanTxt">Aponte a câmera para o QR code no pé da nota.</p>
-  <button class="alt" id="scanFoto" type="button">Tirar foto do QR code</button>
+  <p id="scanTxt">Aponte a câmera para o QR code ou o código de barras.</p>
+  <button class="alt" id="scanFoto" type="button">Tirar foto do código</button>
   <input id="scanArq" type="file" accept="image/*" capture="environment" class="hidden">
   <button class="sai" id="scanSair" type="button">Fechar</button>
 </div>
@@ -1142,28 +1142,146 @@ async function salvarEdicao(ev){
 
 /* ---------- nota fiscal pelo QR code ---------- */
 let nota = null; // { chave, url, ... } lida da SEFAZ
-let scanStream = null, scanTimer = 0, scanDet = null, scanCanvas = null;
-function carregarJsQR(){
-  if (window.jsQR) return Promise.resolve(window.jsQR);
+let scanStream = null, scanTimer = 0, scanDet = null, scanDetTudo = false, scanCanvas = null, scanVez = 0;
+function carregarScript(src, nome){
+  if (window[nome]) return Promise.resolve(window[nome]);
   return new Promise((ok, falha) => {
     const sc = document.createElement("script");
-    sc.src = "vendor/jsQR.js";
-    sc.onload = () => window.jsQR ? ok(window.jsQR) : falha(new Error("jsQR"));
-    sc.onerror = () => falha(new Error("jsQR"));
+    sc.src = src;
+    sc.onload = () => window[nome] ? ok(window[nome]) : falha(new Error(nome));
+    sc.onerror = () => falha(new Error(nome));
     document.head.appendChild(sc);
   });
 }
-async function decodificar(fonte, w, h){
+function carregarJsQR(){ return carregarScript("vendor/jsQR.js", "jsQR"); }
+function carregarZXing(){ return carregarScript("vendor/zxing.min.js", "ZXing"); }
+async function prepararDetector(){
+  scanDet = null; scanDetTudo = false;
+  if (!("BarcodeDetector" in window)) return;
+  const f = await BarcodeDetector.getSupportedFormats().catch(() => []);
+  const quer = ["qr_code", "code_128", "itf"].filter(x => f.includes(x));
+  if (!quer.length) return;
+  try { scanDet = new BarcodeDetector({ formats: quer }); scanDetTudo = quer.length === 3; } catch(_) { scanDet = null; }
+}
+// código de barras (nota e boleto) pela ZXing, quando o celular não lê sozinho
+function lerBarrasZX(Z, lum, w, h, forte){
+  const hints = new Map();
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.ITF]);
+  hints.set(Z.DecodeHintType.ALLOWED_LENGTHS, [44]);
+  if (forte) hints.set(Z.DecodeHintType.TRY_HARDER, true);
+  const r = new Z.MultiFormatReader(); r.setHints(hints);
+  try { return r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(lum, w, h)))).getText(); }
+  catch(_) { return ""; }
+}
+function girar(lum, w, h){ const r = new Uint8ClampedArray(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) r[x * h + (h - 1 - y)] = lum[y * w + x]; return r; }
+async function decodificar(fonte, w, h, foto){
   if (scanDet){ try { const r = await scanDet.detect(fonte); if (r && r[0]) return r[0].rawValue; } catch(_) {} }
-  const q = await carregarJsQR();
+  if (scanDetTudo && !foto) return "";
   scanCanvas = scanCanvas || document.createElement("canvas");
-  const esc = Math.min(1, 1000 / Math.max(w, h));
+  const esc = Math.min(1, (foto ? 1600 : 1000) / Math.max(w, h));
   scanCanvas.width = Math.round(w * esc); scanCanvas.height = Math.round(h * esc);
   const ctx = scanCanvas.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(fonte, 0, 0, scanCanvas.width, scanCanvas.height);
   const img = ctx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
-  const r = q(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
-  return r ? r.data : "";
+  scanVez++;
+  // QR code (jsQR) e código de barras (ZXing) se revezam na câmera; na foto tenta tudo
+  if (foto || scanVez % 2){
+    const q = await carregarJsQR().catch(() => null);
+    const r = q && q(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
+    if (r && r.data) return r.data;
+    if (!foto) return "";
+  }
+  const Z = await carregarZXing().catch(() => null);
+  if (!Z) return "";
+  const W = img.width, H = img.height, d = img.data, lum = new Uint8ClampedArray(W * H);
+  for (let i = 0, j = 0; i < lum.length; i++, j += 4) lum[i] = (d[j] * 77 + d[j+1] * 150 + d[j+2] * 29) >> 8;
+  let t = "";
+  if (foto || (scanVez >> 1) % 2 === 0) t = lerBarrasZX(Z, lum, W, H, foto);
+  if (!t && (foto || (scanVez >> 1) % 2 === 1)) t = lerBarrasZX(Z, girar(lum, W, H), H, W, foto);
+  return t;
+}
+
+/* ---------- o que o código lido quer dizer ---------- */
+const UF_CHAVE = { "11":1,"12":1,"13":1,"14":1,"15":1,"16":1,"17":1,"21":1,"22":1,"23":1,"24":1,"25":1,"26":1,"27":1,"28":1,"29":1,
+  "31":1,"32":1,"33":1,"35":1,"41":1,"42":1,"43":1,"50":1,"51":1,"52":1,"53":1 };
+const BANCOS = { "001":"Banco do Brasil","033":"Santander","041":"Banrisul","070":"BRB","077":"Inter","104":"Caixa","208":"BTG","212":"Original",
+  "237":"Bradesco","260":"Nubank","290":"PagBank","323":"Mercado Pago","336":"C6","341":"Itaú","380":"PicPay","422":"Safra","748":"Sicredi","756":"Sicoob" };
+const SEGMENTOS = { "1":"Prefeitura","2":"Água e esgoto","3":"Energia ou gás","4":"Telefone e internet","5":"Órgão do governo","6":"Conta","7":"Multa de trânsito","9":"Conta" };
+function mod11Peso(d){ let s = 0, p = 2; for (let i = d.length - 1; i >= 0; i--){ s += +d[i] * p; p = p === 9 ? 2 : p + 1; } return s % 11; }
+function mod10(d){ let s = 0, p = 2; for (let i = d.length - 1; i >= 0; i--){ let x = +d[i] * p; if (x > 9) x = Math.floor(x / 10) + x % 10; s += x; p = p === 2 ? 1 : 2; } return (10 - s % 10) % 10; }
+function chaveNota(d){
+  if (d.length !== 44 || !UF_CHAVE[d.slice(0, 2)] || !["55", "65"].includes(d.slice(20, 22))) return null;
+  const r = mod11Peso(d.slice(0, 43)), dv = r < 2 ? 0 : 11 - r;
+  if (dv !== +d[43]) return null;
+  return { chave: d, cnpj: d.slice(6, 20), modelo: d.slice(20, 22), serie: String(+d.slice(22, 25)), numero: String(+d.slice(25, 34)),
+    mes: "20" + d.slice(2, 4) + "-" + d.slice(4, 6) };
+}
+function addDias(iso, n){ const [a, m, d] = iso.split("-").map(Number); const t = new Date(Date.UTC(a, m - 1, d) + n * 864e5); return t.toISOString().slice(0, 10); }
+function boletoBancario(d){
+  if (d.length !== 44 || d[0] === "8" || d[3] !== "9") return null;
+  const r = 11 - mod11Peso(d.slice(0, 4) + d.slice(5)), dv = (r === 0 || r > 9) ? 1 : r;
+  if (dv !== +d[4]) return null;
+  const fator = +d.slice(5, 9), cent = +d.slice(9, 19);
+  return { tipo: "boleto", banco: BANCOS[d.slice(0, 3)] || "", valor: cent ? cent / 100 : null,
+    venc: fator >= 1000 ? addDias("2025-02-22", fator - 1000) : null };
+}
+function contaConsumo(d){
+  if (d.length !== 44 || d[0] !== "8" || !"6789".includes(d[2])) return null;
+  const resto = d.slice(0, 3) + d.slice(4);
+  let dv;
+  if (d[2] === "6" || d[2] === "7") dv = mod10(resto);
+  else { const r = mod11Peso(resto); dv = r < 2 ? 0 : (r === 10 ? 1 : 11 - r); }
+  if (dv !== +d[3]) return null;
+  const cent = (d[2] === "6" || d[2] === "8") ? +d.slice(4, 15) : 0;
+  return { tipo: "consumo", segmento: SEGMENTOS[d[1]] || "Conta", valor: cent ? cent / 100 : null, venc: null };
+}
+function lerCodigo(txt){
+  txt = String(txt || "").trim();
+  if (/^https?:\/\//i.test(txt)) return { tipo: "qr", url: txt };
+  const d = txt.replace(/[\s.\-]/g, "");
+  if (!/^\d+$/.test(d)) return null;
+  return (chaveNota(d) && { tipo: "chave", ...chaveNota(d) }) || boletoBancario(d) || contaConsumo(d) || null;
+}
+function usarCodigo(txt){
+  const c = lerCodigo(txt);
+  if (!c){ msg($("saveMsg"),"err","Não reconheci esse código. Leio o QR code e o código de barras da nota fiscal e o código de barras de boletos e contas."); return; }
+  if (c.tipo === "qr") return usarQr(c.url);
+  if (c.tipo === "chave") return usarChave(c);
+  return usarBoleto(c);
+}
+function usarChave(c){
+  if (kind !== "gasto"){ const b = document.querySelector('#kind button[data-v="gasto"]'); if (b) b.click(); }
+  nota = { chave: c.chave, cnpj: c.cnpj, numero: c.numero, serie: c.serie, soChave: true,
+    aviso: "Li a chave de acesso pelo código de barras (" + (c.modelo === "65" ? "NFC-e" : "NF-e") + " nº " + c.numero + ", de " + c.mes.slice(5) + "/" + c.mes.slice(0, 4) + "). O código de barras não traz valor, loja nem itens: preencha você." };
+  mostrarNota();
+  msg($("saveMsg"),"info","Nota reconhecida. Digite o valor e a descrição e toque em Salvar gasto; a chave da nota vai junto.");
+  $("fValor").focus();
+}
+function usarBoleto(b){
+  const desc = b.tipo === "boleto" ? ("Boleto" + (b.banco ? " " + b.banco : "")) : b.segmento;
+  abrirNovaPag();
+  $("pDesc").value = desc;
+  if (b.valor) $("pValor").value = b.valor.toFixed(2).replace(".", ",");
+  $("pVenc").value = b.venc || "";
+  const box = $("pagMsg");
+  msg(box, "info", (b.tipo === "boleto" ? "Boleto lido: " : "Conta lida: ") + (b.valor ? fmt(b.valor) : "o código não traz o valor, digite ele") +
+    ", " + (b.venc ? "vence em " + ddmm(b.venc) : "escolha o vencimento") + ". Confira a descrição e toque em Salvar. Se já pagou, lance como gasto.");
+  if (box.firstChild){
+    const g = el("button","undo","Já paguei: lançar como gasto"); g.type = "button";
+    g.addEventListener("click", () => {
+      const v = $("pValor").value, ds = $("pDesc").value;
+      fecharNovaPag(); msg(box);
+      if (kind !== "gasto"){ const k = document.querySelector('#kind button[data-v="gasto"]'); if (k) k.click(); }
+      nota = null; mostrarNota();
+      if (v) $("fValor").value = v;
+      $("fDesc").value = ds; $("fData").value = todayISO();
+      msg($("saveMsg"),"info","Confira e toque em Salvar gasto.");
+      $("fValor").scrollIntoView({ block: "center" }); if (!v) $("fValor").focus();
+    });
+    box.firstChild.appendChild(g);
+  }
+  $("pagCard").scrollIntoView({ block: "start" });
+  if (!b.valor) $("pValor").focus(); else if (!b.venc) $("pVenc").focus();
 }
 function pararCamera(){
   clearTimeout(scanTimer); scanTimer = 0;
@@ -1177,13 +1295,10 @@ async function abrirScan(){
   if (!cfg){ precisaEntrar(""); return; }
   $("scan").classList.remove("hidden");
   if (!(history.state && history.state.scan)) history.pushState({ scan: 1 }, "");
-  $("scanTxt").textContent = "Aponte a câmera para o QR code no pé da nota.";
+  $("scanTxt").textContent = "Aponte a câmera para o QR code ou o código de barras da nota ou do boleto. No código de barras, deixe ele reto e de ponta a ponta na tela.";
   try {
-    if ("BarcodeDetector" in window){
-      const f = await BarcodeDetector.getSupportedFormats().catch(() => []);
-      if (f.includes("qr_code")) scanDet = new BarcodeDetector({ formats: ["qr_code"] });
-    }
-    if (!scanDet) carregarJsQR().catch(() => {});
+    await prepararDetector();
+    if (!scanDetTudo){ carregarJsQR().catch(() => {}); carregarZXing().catch(() => {}); }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("sem câmera");
     scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
     const v = $("scanVideo"); v.srcObject = scanStream; await v.play();
@@ -1191,23 +1306,24 @@ async function abrirScan(){
       if (!scanStream) return;
       if (v.readyState >= 2 && v.videoWidth){
         let t = ""; try { t = await decodificar(v, v.videoWidth, v.videoHeight); } catch(_) {}
-        if (t){ fecharScan(); usarQr(t); return; }
+        if (t){ fecharScan(); usarCodigo(t); return; }
       }
-      scanTimer = setTimeout(passo, 250);
+      scanTimer = setTimeout(passo, scanDetTudo ? 250 : 120);
     };
     passo();
   } catch(_) {
-    $("scanTxt").textContent = "Não consegui abrir a câmera aqui. Toque em Tirar foto do QR code.";
+    $("scanTxt").textContent = "Não consegui abrir a câmera aqui. Toque em Tirar foto do código.";
   }
 }
 async function lerFotoQr(arq){
   if (!arq) return;
-  $("scanTxt").textContent = "Procurando o QR code na foto…";
+  $("scanTxt").textContent = "Procurando o código na foto…";
   try {
+    if (!scanDet) await prepararDetector();
     const bmp = await createImageBitmap(arq);
-    const t = await decodificar(bmp, bmp.width, bmp.height);
-    if (t){ fecharScan(); usarQr(t); return; }
-    $("scanTxt").textContent = "Não achei o QR code na foto. Tire outra mais de perto, com o QR code inteiro e nítido.";
+    const t = await decodificar(bmp, bmp.width, bmp.height, true);
+    if (t){ fecharScan(); usarCodigo(t); return; }
+    $("scanTxt").textContent = "Não achei o código na foto. Tire outra mais de perto, com o código inteiro, reto e nítido.";
   } catch(_) { $("scanTxt").textContent = "Não consegui ler essa foto. Tente de novo."; }
 }
 function nomeLoja(s){
@@ -1224,7 +1340,7 @@ function mostrarNota(){
   const box = $("notaBox");
   if (!nota){ box.classList.add("hidden"); box.replaceChildren(); return; }
   box.classList.remove("hidden"); box.replaceChildren();
-  box.appendChild(el("b", null, "Nota fiscal: " + (nota.emitente ? nomeLoja(nota.emitente) : "CNPJ " + nota.cnpj)));
+  box.appendChild(el("b", null, "Nota fiscal: " + (nota.emitente ? nomeLoja(nota.emitente) : "CNPJ " + String(nota.cnpj||"").replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5"))));
   const partes = [];
   if (nota.itens && nota.itens.length) partes.push(nota.itens.length + (nota.itens.length === 1 ? " item" : " itens"));
   if (nota.valor) partes.push(fmt(nota.valor));

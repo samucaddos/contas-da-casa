@@ -1,1 +1,2 @@
 jsQR 1.4.0 (Apache-2.0), https://github.com/cozmo/jsQR
+ZXing para JavaScript (@zxing/library 0.21.3, Apache-2.0), https://github.com/zxing-js/library — lê o código de barras da nota fiscal (Code 128) e de boletos e contas (ITF) quando o celular não lê sozinho.
