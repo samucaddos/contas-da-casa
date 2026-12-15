@@ -1233,7 +1233,22 @@ function contaConsumo(d){
   else { const r = mod11Peso(resto); dv = r < 2 ? 0 : (r === 10 ? 1 : 11 - r); }
   if (dv !== +d[3]) return null;
   const cent = (d[2] === "6" || d[2] === "8") ? +d.slice(4, 15) : 0;
-  return { tipo: "consumo", segmento: SEGMENTOS[d[1]] || "Conta", valor: cent ? cent / 100 : null, venc: null };
+  return { tipo: "consumo", segmento: SEGMENTOS[d[1]] || "Conta", valor: cent ? cent / 100 : null, venc: null, vencProvavel: vencNoCampoLivre(d.slice(19)) };
+}
+// muitas empresas (luz, água) põem o vencimento no código como AAAAMMDD; só aceita data perto de hoje
+function vencNoCampoLivre(livre, hoje){
+  hoje = hoje || todayISO();
+  const t0 = Date.parse(hoje + "T00:00:00Z"), achou = [];
+  for (let i = 0; i + 8 <= livre.length; i++){
+    const a = +livre.slice(i, i + 4), m = +livre.slice(i + 4, i + 6), dd = +livre.slice(i + 6, i + 8);
+    if (a < 2020 || a > 2040 || m < 1 || m > 12 || dd < 1 || dd > 31) continue;
+    const iso = livre.slice(i, i + 4) + "-" + livre.slice(i + 4, i + 6) + "-" + livre.slice(i + 6, i + 8);
+    const t = Date.parse(iso + "T00:00:00Z");
+    if (isNaN(t) || new Date(t).toISOString().slice(0, 10) !== iso) continue;
+    const dias = (t - t0) / 864e5;
+    if (dias >= -45 && dias <= 75 && !achou.includes(iso)) achou.push(iso);
+  }
+  return achou.length === 1 ? achou[0] : null;
 }
 function lerCodigo(txt){
   txt = String(txt || "").trim();
@@ -1249,12 +1264,44 @@ function usarCodigo(txt){
   if (c.tipo === "chave") return usarChave(c);
   return usarBoleto(c);
 }
-function usarChave(c){
+// nome e ramo da loja pelo CNPJ (dados públicos da Receita, pela BrasilAPI)
+async function lojaPorCnpj(cnpj){
+  if (!/^\d{14}$/.test(cnpj) || /^0{14}$/.test(cnpj)) return null;
+  const ctl = "AbortController" in window ? new AbortController() : null;
+  const t = setTimeout(() => ctl && ctl.abort(), 8000);
+  try {
+    const r = await fetch("https://brasilapi.com.br/api/cnpj/v1/" + cnpj, { signal: ctl ? ctl.signal : undefined });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const fant = String(j.nome_fantasia || "").trim(), razao = String(j.razao_social || "").trim();
+    return { nome: fant && !/^(DIRECAO GERAL|MATRIZ|FILIAL)$/i.test(fant) ? fant : razao, razao, cnae: String(j.cnae_fiscal || ""), ramo: String(j.cnae_fiscal_descricao || "") };
+  } catch(_) { return null; } finally { clearTimeout(t); }
+}
+function catPorCnae(cnae){
+  const cs = categorias(), tenta = (c) => cs.includes(c) ? c : "";
+  if (/^(4711|4712|4721|4722|4723|4724|4729)/.test(cnae)) return tenta("Mercado");
+  if (/^(4771|4772|8630|8640|8650|8610|8690|7500)/.test(cnae)) return tenta("Saúde");
+  if (/^(4731|4732|4520|4530)/.test(cnae)) return tenta("Transporte");
+  return "";
+}
+async function usarChave(c){
   if (kind !== "gasto"){ const b = document.querySelector('#kind button[data-v="gasto"]'); if (b) b.click(); }
-  nota = { chave: c.chave, cnpj: c.cnpj, numero: c.numero, serie: c.serie, soChave: true,
-    aviso: "Li a chave de acesso pelo código de barras (" + (c.modelo === "65" ? "NFC-e" : "NF-e") + " nº " + c.numero + ", de " + c.mes.slice(5) + "/" + c.mes.slice(0, 4) + "). O código de barras não traz valor, loja nem itens: preencha você." };
-  mostrarNota();
-  msg($("saveMsg"),"info","Nota reconhecida. Digite o valor e a descrição e toque em Salvar gasto; a chave da nota vai junto.");
+  const tipoNota = c.modelo === "65" ? "NFC-e" : "NF-e";
+  nota = { chave: c.chave, cnpj: c.cnpj, numero: c.numero, serie: c.serie, soChave: true };
+  const box = $("saveMsg");
+  msg(box,"info","Nota reconhecida. Buscando a loja…");
+  const loja = await lojaPorCnpj(c.cnpj);
+  if (!nota || nota.chave !== c.chave) return; // leu outro código enquanto buscava
+  if (loja && loja.nome){
+    nota.emitente = loja.razao || loja.nome;
+    $("fDesc").value = nomeLoja(loja.nome).slice(0, 80);
+    if (!$("fCat").value){ const cat = catPorCnae(loja.cnae) || catSugerida(loja.nome + " " + loja.razao + " " + loja.ramo); if (cat) $("fCat").value = cat; }
+  }
+  nota.aviso = tipoNota + " nº " + c.numero + ", de " + c.mes.slice(5) + "/" + c.mes.slice(0, 4) + ". O código de barras só traz a chave da nota" +
+    (loja && loja.nome ? "; a loja veio do CNPJ." : ".") + " Valor, data e itens a Secretaria da Fazenda só mostra pelo QR code" +
+    (c.modelo === "65" ? ": leia o QR code da mesma nota para trazer tudo." : ", e a NF-e não tem QR code: digite o valor do DANFE.");
+  mostrarNota(); atualizarCatHint();
+  msg(box,"info", (loja && loja.nome ? "Loja: " + nomeLoja(loja.nome) + ". " : "") + "Digite o valor e toque em Salvar gasto; a chave da nota vai junto.");
   $("fValor").focus();
 }
 function usarBoleto(b){
@@ -1262,10 +1309,10 @@ function usarBoleto(b){
   abrirNovaPag();
   $("pDesc").value = desc;
   if (b.valor) $("pValor").value = b.valor.toFixed(2).replace(".", ",");
-  $("pVenc").value = b.venc || "";
+  $("pVenc").value = b.venc || b.vencProvavel || "";
   const box = $("pagMsg");
   msg(box, "info", (b.tipo === "boleto" ? "Boleto lido: " : "Conta lida: ") + (b.valor ? fmt(b.valor) : "o código não traz o valor, digite ele") +
-    ", " + (b.venc ? "vence em " + ddmm(b.venc) : "escolha o vencimento") + ". Confira a descrição e toque em Salvar. Se já pagou, lance como gasto.");
+    ", " + (b.venc ? "vence em " + ddmm(b.venc) : b.vencProvavel ? "vencimento provável " + ddmm(b.vencProvavel) + " (confira na conta)" : "o código não traz o vencimento, escolha") + ". Confira a descrição e toque em Salvar. Se já pagou, lance como gasto.");
   if (box.firstChild){
     const g = el("button","undo","Já paguei: lançar como gasto"); g.type = "button";
     g.addEventListener("click", () => {
@@ -1281,7 +1328,7 @@ function usarBoleto(b){
     box.firstChild.appendChild(g);
   }
   $("pagCard").scrollIntoView({ block: "start" });
-  if (!b.valor) $("pValor").focus(); else if (!b.venc) $("pVenc").focus();
+  if (!b.valor) $("pValor").focus(); else if (!b.venc && !b.vencProvavel) $("pVenc").focus();
 }
 function pararCamera(){
   clearTimeout(scanTimer); scanTimer = 0;
