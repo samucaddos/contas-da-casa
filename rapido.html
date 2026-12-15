@@ -147,6 +147,7 @@ textarea{width:100%;min-height:140px;font:14px/1.45 inherit;border:1.5px solid t
 .hidden{display:none!important}
 .empty{color:var(--muted);text-align:center;padding:16px 0}
 .gate{text-align:center;padding:24px 8px}
+.scanbtn.arq{min-height:44px;margin-top:-6px;font-size:15px;border-style:solid;border-width:1px}
 .scanbtn{width:100%;min-height:52px;margin:0 0 14px;border:1.5px dashed color-mix(in srgb,var(--accent) 60%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent);color:var(--accent);border-radius:16px;font-weight:700;font-size:16px}
 .notabox{margin:0 0 14px;padding:10px 12px;border-radius:14px;background:var(--chip);font-size:14px}
 .notabox b{display:block}.notabox a,.notabox button{color:var(--accent);background:none;border:0;padding:0 4px;min-height:44px;font:inherit;text-decoration:underline;margin-right:10px}
@@ -183,6 +184,7 @@ textarea{width:100%;min-height:140px;font:14px/1.45 inherit;border:1.5px solid t
     </div>
     <form class="card" id="form" novalidate>
       <button class="scanbtn" id="btnScan" type="button">Ler QR code ou código de barras</button>
+      <button class="scanbtn arq" id="btnArqNota" type="button">Ler nota em PDF, XML ou foto</button>
       <div class="notabox hidden" id="notaBox"></div>
       <label for="fValor">Valor (R$)</label>
       <input id="fValor" class="valor" inputmode="decimal" placeholder="0,00" autocomplete="off">
@@ -327,6 +329,7 @@ textarea{width:100%;min-height:140px;font:14px/1.45 inherit;border:1.5px solid t
   <button class="alt" id="scanFoto" type="button">Tirar foto do código</button>
   <input id="scanArq" type="file" accept="image/*" capture="environment" class="hidden">
   <input id="fotoNota" type="file" accept="image/*" capture="environment" class="hidden">
+  <input id="arqNota" type="file" accept=".pdf,.xml,application/pdf,text/xml,application/xml,image/*" class="hidden">
   <button class="sai" id="scanSair" type="button">Fechar</button>
 </div>
 <div class="sheet hidden" id="edSheet" role="dialog" aria-modal="true" aria-labelledby="edTitle">
@@ -1339,6 +1342,61 @@ async function fotoParaBase64(arq){
     return { tipo: arq.type || "image/jpeg", b64: String(url).slice(String(url).indexOf(",") + 1) };
   }
 }
+function aplicarDanfe(alvo, d, onde){
+  const box = $("saveMsg");
+  if (d.valor){ alvo.valor = d.valor; $("fValor").value = d.valor.toFixed(2).replace(".", ","); }
+  if (d.data) $("fData").value = d.data;
+  const nItens = Array.isArray(d.itens) ? d.itens.length : d.itens;
+  if (Array.isArray(d.itens) && d.itens.length) alvo.itens = d.itens;
+  alvo.aviso = (d.valor ? "Valor" + (d.data ? " e data" : "") + " lidos " + onde : "Não achei o valor " + onde) + (nItens ? " (" + nItens + (nItens === 1 ? " item" : " itens") + ")" : "") + ".";
+  alvo.fotoLida = !!d.valor;
+  mostrarNota();
+  if (d.valor) msg(box, "ok", "Li " + fmt(d.valor) + (d.data ? " de " + d.data.slice(8) + "/" + d.data.slice(5, 7) : "") + " " + onde + ". Confira e toque em Salvar gasto.");
+  else { msg(box, "info", "Não achei o valor " + onde + ". Digite o valor ou tente outra foto."); $("fValor").focus(); }
+}
+// XML da nota (NF-e ou NFC-e): traz tudo, sem precisar de leitura de texto
+function lerXmlNota(texto){
+  const x = new DOMParser().parseFromString(String(texto), "application/xml");
+  if (x.getElementsByTagName("parsererror").length) return null;
+  const tag = (pai, n) => { const e = (pai || x).getElementsByTagNameNS("*", n)[0]; return e ? e.textContent.trim() : ""; };
+  const inf = x.getElementsByTagNameNS("*", "infNFe")[0];
+  const chave = ((inf && inf.getAttribute("Id")) || tag(null, "chNFe")).replace(/\D/g, "");
+  const c = chaveNota(chave); if (!c) return null;
+  const emit = x.getElementsByTagNameNS("*", "emit")[0];
+  const tot = x.getElementsByTagNameNS("*", "ICMSTot")[0];
+  const dh = tag(null, "dhEmi") || tag(null, "dEmi");
+  const itens = [...x.getElementsByTagNameNS("*", "det")].map(det => ({ nome: tag(det, "xProd"), qtd: tag(det, "qCom").replace(/\.?0+$/, ""), un: tag(det, "uCom"), valor: Number(tag(det, "vProd")) || null }));
+  return { c, emitente: tag(emit, "xNome"), fantasia: tag(emit, "xFant"), valor: Number(tag(tot, "vNF")) || null, data: /^\d{4}-\d{2}-\d{2}/.test(dh) ? dh.slice(0, 10) : null, itens };
+}
+async function lerArqNota(arq){
+  if (!arq) return;
+  const box = $("saveMsg");
+  if (kind !== "gasto"){ const b = document.querySelector('#kind button[data-v="gasto"]'); if (b) b.click(); }
+  const ehXml = /xml/i.test(arq.type) || /\.xml$/i.test(arq.name || "");
+  const ehPdf = /pdf/i.test(arq.type) || /\.pdf$/i.test(arq.name || "");
+  if (arq.size > 10 * 1024 * 1024){ msg(box, "err", "O arquivo passa de 10 MB."); return; }
+  try {
+    if (ehXml){
+      const n = lerXmlNota(arq.text ? await arq.text() : await new Promise((ok, erro) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = erro; fr.readAsText(arq); }));
+      if (!n){ msg(box, "err", "Esse XML não parece ser de uma nota fiscal."); return; }
+      nota = { chave: n.c.chave, cnpj: n.c.cnpj, numero: n.c.numero, serie: n.c.serie, modelo: n.c.modelo, soChave: true, emitente: n.emitente };
+      $("fDesc").value = nomeLoja(n.fantasia || n.emitente).slice(0, 80);
+      if (!$("fCat").value){ const cat = catSugerida(n.emitente + " " + n.fantasia); if (cat) $("fCat").value = cat; }
+      aplicarDanfe(nota, { valor: n.valor, data: n.data, itens: n.itens }, "no XML");
+      atualizarCatHint();
+      return;
+    }
+    msg(box, "info", "Lendo a nota…");
+    const f = ehPdf ? { tipo: "application/pdf", b64: await new Promise((ok, erro) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = erro; fr.readAsDataURL(arq); }) } : await fotoParaBase64(arq);
+    const j = await api({ fn:"lerExtrato", args:["", ehPdf ? "nota.pdf" : "nota.jpg", f.tipo, f.b64] });
+    const d = lerDanfe(j.r && j.r.texto);
+    if (!d.chave){ msg(box, "err", "Não achei a chave de 44 números da nota nesse arquivo." + (d.valor ? " Vi o valor " + fmt(d.valor) + "; digite ele e lance sem a nota." : "")); return; }
+    await usarChave(chaveNota(d.chave));
+    if (nota && nota.chave === d.chave) aplicarDanfe(nota, d, ehPdf ? "no PDF" : "na foto");
+  } catch(e){
+    msg(box, "err", e && e.code === "app" ? "Não consegui ler o arquivo: " + e.message : errText(e));
+  }
+}
 async function lerValorFoto(arq){
   if (!arq || !nota) return;
   const alvo = nota, box = $("saveMsg");
@@ -1349,13 +1407,7 @@ async function lerValorFoto(arq){
     if (nota !== alvo) return;
     const d = lerDanfe(j.r && j.r.texto);
     if (d.chave && d.chave !== alvo.chave){ msg(box, "err", "Essa foto parece ser de outra nota. Tire a foto da mesma nota do código lido."); return; }
-    if (d.valor){ alvo.valor = d.valor; $("fValor").value = d.valor.toFixed(2).replace(".", ","); }
-    if (d.data) $("fData").value = d.data;
-    alvo.aviso = "Valor" + (d.data ? " e data" : "") + " lidos da foto da nota" + (d.itens ? " (" + d.itens + (d.itens === 1 ? " item" : " itens") + ")" : "") + ".";
-    alvo.fotoLida = !!d.valor;
-    mostrarNota();
-    if (d.valor) msg(box, "ok", "Li " + fmt(d.valor) + (d.data ? " de " + d.data.slice(8) + "/" + d.data.slice(5, 7) : "") + " na foto. Confira e toque em Salvar gasto.");
-    else { msg(box, "info", "Não achei o valor na foto. Tire outra mais de perto, com o total nítido, ou digite o valor."); $("fValor").focus(); }
+    aplicarDanfe(alvo, d, "na foto");
   } catch(e){
     msg(box, "err", e && e.code === "app" ? "Não consegui ler a foto: " + e.message : errText(e));
   }
@@ -1519,6 +1571,8 @@ $("btnScan").addEventListener("click", abrirScan);
 $("scanSair").addEventListener("click", fecharScan);
 $("scanFoto").addEventListener("click", () => { pararCamera(); $("scanArq").click(); });
 $("scanArq").addEventListener("change", (ev) => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; lerFotoQr(f); });
+$("btnArqNota").addEventListener("click", () => $("arqNota").click());
+$("arqNota").addEventListener("change", (ev) => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; lerArqNota(f); });
 $("fotoNota").addEventListener("change", (ev) => { const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; lerValorFoto(f); });
 
 /* ---------- eventos ---------- */
