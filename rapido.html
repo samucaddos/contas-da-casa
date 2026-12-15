@@ -1313,7 +1313,7 @@ function reaisTxt(v){ v = String(v); return Number(v.includes(",") ? v.replace(/
 function lerDanfe(texto){
   const t = String(texto || "").replace(/\u00a0/g, " ").replace(/[ \t]+/g, " ");
   const out = { valor: null, data: null, chave: null, itens: null };
-  const rotulos = ["valor\\s*a\\s*pagar", "valor\\s*total\\s*da\\s*nota", "valor\\s*total\\s*(?:r\\$|\\(r\\$\\))", "total\\s*a\\s*pagar", "valor\\s*total", "total\\s*r\\$"];
+  const rotulos = ["valor\\s*a\\s*pagar", "valor\\s*total\\s*da\\s*nota", "v(?:a?l)?\\.?\\s*total\\s*da\\s*nota", "valor\\s*pago", "valor\\s*total\\s*(?:r\\$|\\(r\\$\\))", "total\\s*a\\s*pagar", "valor\\s*total", "total\\s*r\\$"];
   for (const r of rotulos){
     const m = t.match(new RegExp(r + "[^\\d]{0,60}" + DINHEIRO_, "i"));
     if (m){ const v = reaisTxt(m[1]); if (v > 0 && v < 1e6){ out.valor = v; break; } }
@@ -1323,7 +1323,13 @@ function lerDanfe(texto){
   const e = t.match(/emiss[aã]o[^\d]{0,60}(\d{2})\/(\d{2})\/(\d{4})/i);
   if (e && ok(iso(e))) out.data = iso(e);
   if (!out.data){ for (const d of t.matchAll(/(\d{2})\/(\d{2})\/(\d{4})/g)){ if (ok(iso(d))){ out.data = iso(d); break; } } }
-  for (const k of t.matchAll(/(?:\d{4}[ .]?){10}\d{4}/g)){ const c = chaveNota(k[0].replace(/\D/g, "")); if (c){ out.chave = c.chave; break; } }
+  for (const k of t.matchAll(/(?:\d{4}[ .\-\n]{0,3}){10}\d{4}/g)){ const c = chaveNota(k[0].replace(/\D/g, "")); if (c){ out.chave = c.chave; break; } }
+  if (!out.chave){ // a leitura pode quebrar a chave em linhas ou misturar com outros números: procura 44 dígitos que fechem o dígito verificador
+    const so = t.replace(/\D/g, "");
+    for (let i = 0; i + 44 <= so.length && !out.chave; i++){ const c = chaveNota(so.slice(i, i + 44)); if (c) out.chave = c.chave; }
+  }
+  const cnpj = t.match(/\b(\d{2})\.?(\d{3})\.?(\d{3})\/?(\d{4})-?(\d{2})\b/);
+  if (cnpj) out.cnpj = cnpj.slice(1).join("");
   const q = t.match(/qtd\.?\s*total\s*de\s*itens[^\d]{0,15}(\d{1,3})/i);
   if (q) out.itens = +q[1];
   return out;
@@ -1390,7 +1396,15 @@ async function lerArqNota(arq){
     const f = ehPdf ? { tipo: "application/pdf", b64: await new Promise((ok, erro) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = erro; fr.readAsDataURL(arq); }) } : await fotoParaBase64(arq);
     const j = await api({ fn:"lerExtrato", args:["", ehPdf ? "nota.pdf" : "nota.jpg", f.tipo, f.b64] });
     const d = lerDanfe(j.r && j.r.texto);
-    if (!d.chave){ msg(box, "err", "Não achei a chave de 44 números da nota nesse arquivo." + (d.valor ? " Vi o valor " + fmt(d.valor) + "; digite ele e lance sem a nota." : "")); return; }
+    if (!d.chave){
+      if (!d.valor){ msg(box, "err", "Não consegui ler essa nota. Mande o arquivo para o Claude no chat para eu ajustar a leitura."); return; }
+      nota = null; mostrarNota();
+      $("fValor").value = d.valor.toFixed(2).replace(".", ","); if (d.data) $("fData").value = d.data;
+      const loja = d.cnpj ? await lojaPorCnpj(d.cnpj) : null;
+      if (loja && loja.nome){ $("fDesc").value = nomeLoja(loja.nome).slice(0, 80); if (!$("fCat").value){ const cat = catPorCnae(loja.cnae) || catSugerida(loja.nome + " " + loja.razao); if (cat) $("fCat").value = cat; } }
+      msg(box, "info", "Li " + fmt(d.valor) + (d.data ? " de " + d.data.slice(8) + "/" + d.data.slice(5, 7) : "") + (loja && loja.nome ? " em " + nomeLoja(loja.nome) : "") + ", mas não achei a chave da nota, então o lançamento vai sem o PDF. Confira e toque em Salvar gasto.");
+      return;
+    }
     await usarChave(chaveNota(d.chave));
     if (nota && nota.chave === d.chave) aplicarDanfe(nota, d, ehPdf ? "no PDF" : "na foto");
   } catch(e){
