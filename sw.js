@@ -1,5 +1,5 @@
 // Guarda só os arquivos do app para abrir rápido e sem internet. Os dados vêm sempre da planilha.
-const CACHE = "contas-casa-v11";
+const CACHE = "contas-casa-v12";
 const ARQUIVOS = ["./", "./index.html", "./rapido.html", "./manifest.webmanifest", "./vendor/jsQR.js", "./vendor/zxing.min.js", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {

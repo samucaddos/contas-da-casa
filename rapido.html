@@ -1287,7 +1287,7 @@ function catPorCnae(cnae){
 async function usarChave(c){
   if (kind !== "gasto"){ const b = document.querySelector('#kind button[data-v="gasto"]'); if (b) b.click(); }
   const tipoNota = c.modelo === "65" ? "NFC-e" : "NF-e";
-  nota = { chave: c.chave, cnpj: c.cnpj, numero: c.numero, serie: c.serie, soChave: true };
+  nota = { chave: c.chave, cnpj: c.cnpj, numero: c.numero, serie: c.serie, modelo: c.modelo, soChave: true };
   const box = $("saveMsg");
   msg(box,"info","Nota reconhecida. Buscando a loja…");
   const loja = await lojaPorCnpj(c.cnpj);
@@ -1299,7 +1299,7 @@ async function usarChave(c){
   }
   nota.aviso = tipoNota + " nº " + c.numero + ", de " + c.mes.slice(5) + "/" + c.mes.slice(0, 4) + ". O código de barras só traz a chave da nota" +
     (loja && loja.nome ? "; a loja veio do CNPJ." : ".") + " Valor, data e itens a Secretaria da Fazenda só mostra pelo QR code" +
-    (c.modelo === "65" ? ": leia o QR code da mesma nota para trazer tudo." : ", e a NF-e não tem QR code: digite o valor do DANFE.");
+    (c.modelo === "65" ? ": leia o QR code da mesma nota para trazer tudo, ou consulte o valor na Fazenda." : ". Consulte o valor na Fazenda ou digite o valor do DANFE.");
   mostrarNota(); atualizarCatHint();
   msg(box,"info", (loja && loja.nome ? "Loja: " + nomeLoja(loja.nome) + ". " : "") + "Digite o valor e toque em Salvar gasto; a chave da nota vai junto.");
   $("fValor").focus();
@@ -1407,10 +1407,32 @@ function mostrarNota(){
     });
     acoes.appendChild(ver);
   }
+  const site = nota.soChave ? siteConsulta(nota) : "";
+  if (nota.soChave){
+    const cons = el("button", null, site ? "Consultar valor na Fazenda" : "Copiar chave da nota"); cons.type = "button";
+    cons.addEventListener("click", () => consultarFazenda(nota, site));
+    acoes.appendChild(cons);
+  }
   const tira = el("button", null, "Lançar sem a nota"); tira.type = "button";
   tira.addEventListener("click", () => { nota = null; mostrarNota(); });
   acoes.appendChild(tira);
   box.appendChild(acoes);
+}
+// Consulta oficial pela chave: a Fazenda pede "não sou robô", então quem consulta é você, no site dela.
+function siteConsulta(n){
+  if (n.modelo === "55") return "https://www.nfe.fazenda.gov.br/portal/consultaRecaptcha.aspx?tipoConsulta=resumo&tipoConteudo=7PhJ+gAVw2g=";
+  if (n.modelo === "65" && String(n.chave).slice(0, 2) === "50") return "https://www.dfe.ms.gov.br/nfce/consulta/";
+  return "";
+}
+async function consultarFazenda(n, site){
+  let copiou = false;
+  try { await navigator.clipboard.writeText(n.chave); copiou = true; } catch(e){}
+  if (site) window.open(site, "_blank", "noopener");
+  const passo = site
+    ? (copiou ? "A chave foi copiada. " : "Copie a chave: " + n.chave + ". ") + "No site da Fazenda, cole a chave, marque \"não sou robô\" e toque em Consultar. Veja o valor e volte aqui para digitar."
+    : (copiou ? "A chave foi copiada. " : "Chave: " + n.chave + ". ") + "Essa nota é de outro estado: consulte no site da Secretaria da Fazenda de lá e digite o valor aqui.";
+  msg($("saveMsg"), "info", passo);
+  $("fValor").focus();
 }
 async function usarQr(texto){
   const box = $("saveMsg");
